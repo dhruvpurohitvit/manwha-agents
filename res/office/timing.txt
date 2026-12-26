@@ -1,0 +1,52 @@
+clip kind count sum mean first last_end retries
+1 lore 1 40.9 40.9 0 41 0
+1 board 1 74.9 74.9 41 116 0
+1 voice 12 12.3 1.0 116 128 0
+1 art 12 88.1 7.3 116 204 0
+1 move 12 19.1 1.6 155 205 0
+1 check 12 1.1 0.1 157 205 0
+1 join 1 2.7 2.7 205 208 0
+2 lore 1 0.0 0.0 0 0 0
+2 board 1 116.4 116.4 0 116 0
+2 voice 12 11.1 0.9 117 128 0
+2 art 12 60.6 5.0 117 177 0
+2 move 12 15.2 1.3 129 178 0
+2 check 12 1.1 0.1 131 178 0
+2 join 1 2.3 2.3 178 180 0
+ABOUT title The Last Stir Fry
+ABOUT logline The two chefs and their ally are forced to run a tiny restaurant in Busan after their teacher dies.
+ABOUT genre slice of life
+ABOUT world Busan, winter, foggy, neon signs flicker above the street
+CAST {"id":"leo","name":"Leo","role":"protagonist","model":"Darkness_Shibu","voice":"neutral_protagonist","outfit":"Chef's coat with a torn cuff, black","look":"a middle-aged man with white hair and a scar through one eyebrow","traits":["Chef Leo","loyal"],"gender":"he","want":"Save his friend and restore his restaurant","talks":"fast, jokes when scared","tint":{"hair":"#e9e6ee","top":"#2b2c38"}}
+CAST {"id":"park","name":"Mr. Park","role":"antagonist","model":"Sakurada_Fumiriya","voice":"gravelly_antagonist","outfit":"Black suit, no coat","look":"an old man with white hair and a small mole under one eye","traits":["Restaurant Owner & Teacher","reckless"],"gender":"he","want":"Keep the secret and make more money","talks":"cold and formal","tint":{"hair":"#e9e6ee","top":"#2b2c38"}}
+CAST {"id":"jihyun","name":"Ji-hyun","role":"ally","model":"Sendagaya_Shino","voice":"bright_female","outfit":"Cook apron, green","look":"a middle-aged woman with black hair and round glasses","traits":["Cook & Friend","cunning"],"gender":"she","want":"Protect her friends and get revenge on the owner","talks":"sarcastic","tint":{"hair":"#23222e","top":"#3f6f55"}}
+s0001/board {'writer': 'llama', 'calls': 3, 'prompt': 1379, 'output': 506} learned ['jihyun has The silver spatula'] 
+BEATS ['Leo grabs a heavy silver spatula to scrape a sticky sauce off the burnt wok.', 'Mr. Park slams his wooden rolling pin on the counter and roars loudly.'] 
+SUMMARY Two chefs in Busan are forced to run one tiny restaurant together after their teacher disappears.
+  0 medium alley night [('leo', 'reach', 'angry'), ('jihyun', 'stand', 'determined')] leo | What are you doing?!
+  1 close alley night [('park', 'reach', 'shocked')] park | Don't touch it! It burns!
+  2 close alley night [('jihyun', 'stand', 'calm')] jihyun | It's too hot, Mr. Park.
+  3 medium alley night [('park', 'reach', 'shocked'), ('jihyun', 'stand', 'calm')] None | 
+  4 close alley night [('leo', 'reach', 'angry')] None | 
+  5 wide alley night [('jihyun', 'stand', 'calm')] None | 
+  6 wide alley night [('leo', 'arms_crossed', 'shocked')] leo | Don't touch it!
+  7 medium alley night [('park', 'point', 'angry')] park | You think you can just break it?
+  8 close alley night [('jihyun', 'arms_crossed', 'calm')] None | 
+  9 medium alley night [('leo', 'point', 'shocked'), ('jihyun', 'stand', 'calm')] leo | It's too hot! It burns!
+  10 close alley night [('jihyun', 'arms_crossed', 'smug')] jihyun | It's okay. Just don't.
+  11 close alley night [('park', 'point', 'angry')] park | I said stop! You're late!
+s0002/board {'writer': 'llama', 'calls': 4, 'prompt': 1999, 'output': 829} learned ['leo has The letter hidden in the fish', 'jihyun knows The secret about the missing teacher'] 
+BEATS ['Jihyun takes the letter from the counter, opens it with her fingers, and places it on the table.', 'Summary for next writer after this beat. A letter arrives hidden inside a fish at the restaurant. Jihyun finds it, opens it, and places it on the table while hesitating.'] 
+SUMMARY Two chefs in Busan are forced to run a tiny restaurant together after their teacher disappears. They have a fish for lunch when a letter arrives hidden inside it.
+  0 wide alley night [('leo', 'walk', 'angry')] leo | Where did that money go?
+  1 medium alley night [('park', 'sit', 'shocked')] park | It's just a letter.
+  2 close alley night [('jihyun', 'stand', 'calm')] None | 
+  3 medium alley night [('leo', 'walk', 'angry'), ('jihyun', 'stand', 'calm')] leo | I said stop! You're late!
+  4 close alley night [('park', 'sit', 'smug')] park | I was waiting.
+  5 close alley night [('jihyun', 'stand', 'angry')] jihyun | No! I wasn't lying!
+  6 close alley night [('leo', 'walk', 'shocked')] leo | That's a fish!
+  7 wide alley night [('jihyun', 'stand', 'angry'), ('leo', 'stand', 'shocked')] None | 
+  8 close alley night [('park', 'walk', 'calm')] None | 
+  9 medium alley night [('leo', 'stance', 'angry'), ('park', 'stand', 'calm')] None | 
+  10 medium alley night [('jihyun', 'walk', 'calm')] None | 
+  11 close alley night [('park', 'stance', 'angry')] None | 

@@ -1,0 +1,56 @@
+[0;93m2026-12-26 20:59:19.562116214 [W:onnxruntime:Default, device_discovery.cc:95 GetPciBusId] Skipping pci_bus_id for PCI path at "/sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/MSFT1000:00/5620e0c7-8062-4dce-aeb7-520c7ef76171" because filename "5620e0c7-8062-4dce-aeb7-520c7ef76171" did not match expected pattern of [0-9a-f]+:[0-9a-f]+:[0-9a-f]+[.][0-9a-f]+[m
+/home/runner/.bear/app/.venv/lib/python3.12/site-packages/pyworld/__init__.py:13: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+  import pkg_resources
+  Lorekeeper      s0001/lore
+  Showrunner      s0001/board
+  Voice           s0001/p000/voice
+  Voice           s0001/p001/voice
+  Voice           s0001/p002/voice
+  Voice           s0001/p003/voice
+  Voice           s0001/p004/voice
+  Voice           s0001/p005/voice
+  Voice           s0001/p006/voice
+  Voice           s0001/p007/voice
+  Voice           s0001/p008/voice
+  Voice           s0001/p009/voice
+  Voice           s0001/p010/voice
+  Voice           s0001/p011/voice
+  Visual forager  s0001/p000/art
+  Animator        s0001/p000/move
+  Critic          s0001/p000/check
+  Visual forager  s0001/p001/art
+  Animator        s0001/p001/move
+  Critic          s0001/p001/check
+  Visual forager  s0001/p002/art
+  Animator        s0001/p002/move
+  Critic          s0001/p002/check
+  Visual forager  s0001/p003/art
+  Animator        s0001/p003/move
+  Critic          s0001/p003/check
+  Visual forager  s0001/p004/art
+  Animator        s0001/p004/move
+  Critic          s0001/p004/check
+  Visual forager  s0001/p005/art
+  Animator        s0001/p005/move
+  Critic          s0001/p005/check
+  Visual forager  s0001/p006/art
+  Animator        s0001/p006/move
+  Critic          s0001/p006/check
+  Visual forager  s0001/p007/art
+  Animator        s0001/p007/move
+  Critic          s0001/p007/check
+  Visual forager  s0001/p008/art
+  Animator        s0001/p008/move
+  Critic          s0001/p008/check
+  Visual forager  s0001/p009/art
+  Animator        s0001/p009/move
+  Critic          s0001/p009/check
+  Visual forager  s0001/p010/art
+  Animator        s0001/p010/move
+  Critic          s0001/p010/check
+  Visual forager  s0001/p011/art
+  Animator        s0001/p011/move
+  Critic          s0001/p011/check
+  Assembler       s0001/join
+
+projects/office/episode.mp4  23.5s of video, made in 209s

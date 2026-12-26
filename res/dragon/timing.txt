@@ -1,0 +1,52 @@
+clip kind count sum mean first last_end retries
+1 lore 1 28.8 28.8 0 29 0
+1 board 1 65.0 65.0 29 94 0
+1 art 12 99.0 8.2 94 193 0
+1 voice 12 15.8 1.3 94 110 0
+1 move 12 21.9 1.8 154 194 0
+1 check 12 1.3 0.1 156 194 0
+1 join 1 3.7 3.7 194 198 0
+2 lore 1 0.0 0.0 0 0 0
+2 board 1 81.2 81.2 0 81 0
+2 voice 12 10.0 0.8 81 91 0
+2 art 12 52.2 4.3 81 133 0
+2 move 12 12.7 1.1 94 134 0
+2 check 12 1.3 0.1 96 134 0
+2 join 1 2.3 2.3 134 136 0
+ABOUT title The Silent King's Shadow
+ABOUT logline A line is 3 to 12 spoken words that name real things from this story.
+ABOUT genre fantasy
+ABOUT world High mountains, grey clouds, cold wind
+CAST {"id":"elena","name":"Elena","role":"protagonist","model":"Sendagaya_Shino","voice":"soft_female","outfit":"Sturdy apron, worn woolen skirt, leather boots, green","look":"a teenage girl with brown hair and a small mole under one eye","traits":["Baker","gentle"],"gender":"she","want":"To save the dragon and escape the kingdom.","talks":"warm and teasing","tint":{"hair":"#6b4430","top":"#3f6f55","age":"teen"}}
+CAST {"id":"kael","name":"Kael","role":"antagonist","model":"HairSample_Male","voice":"gravelly_antagonist","outfit":"Leather armor, torn cloak, grey","look":"a teenage boy with black hair and a scar through one eyebrow","traits":["Hunter","cruel"],"gender":"he","want":"To keep the dragon as his pet.","talks":"short and dry","tint":{"hair":"#23222e","top":"#6a7080","age":"teen"}}
+CAST {"id":"finn","name":"Finn","role":"ally","model":"Sendagaya_Shibu","voice":"energetic_sidekick","outfit":"Light fur armor, recurved bow, purple","look":"a teenage boy with silver hair","traits":["Elven Archer","cunning"],"gender":"he","want":"To expose the king's mistake.","talks":"fast, jokes when scared","tint":{"hair":"#c3cad8","top":"#5c4686","age":"teen"}}
+s0001/board {'writer': 'llama', 'calls': 3, 'prompt': 1368, 'output': 594} learned ['elena knows The dragon was a toy', 'kael has A dagger', 'finn knows The wound is on the side'] 
+BEATS ["Elena takes Kael's dagger and thrusts it into the dragon's chest.", 'The dragon lets out a dying scream as blood sprays across the floor.'] 
+SUMMARY In a mountain kingdom, the baker's daughter Elena kills the hunter's target, the wounded dragon. The scene shifts from tension to immediate violence as the creature dies in the hunter's presence.
+  0 medium alley dusk [('elena', 'guard', 'shocked'), ('kael', 'stand', 'determined')] elena | You sold my mother for a toy! Stop it!
+  1 close alley dusk [('kael', 'punch', 'angry')] kael | I am not selling her. I am saving her from you.
+  2 close alley dusk [('finn', 'point', 'calm')] finn | Wait, that's wrong. The wound is on the side! It's a trick!
+  3 clash alley dusk [('elena', 'stance', 'shocked'), ('finn', 'guard', 'calm')] None | 
+  4 close alley dusk [('kael', 'punch', 'angry')] kael | You sold her! Now you must pay!
+  5 wide alley dusk [('finn', 'point', 'shocked')] None | 
+  6 wide alley dusk [('elena', 'arms_crossed', 'angry')] elena | You sold my mother!
+  7 medium alley dusk [('kael', 'arms_crossed', 'calm')] kael | I am saving her. You are just trying to make a scene.
+  8 close alley dusk [('finn', 'walk', 'shocked')] None | 
+  9 medium alley dusk [('elena', 'arms_crossed', 'angry'), ('finn', 'stand', 'shocked')] elena | Wait, no! I didn't sell her!
+  10 close alley dusk [('kael', 'arms_crossed', 'calm')] kael | Then you must pay.
+  11 close alley dusk [('finn', 'arms_crossed', 'angry')] finn | That wound is on the side! It's a trick!
+s0002/board {'writer': 'llama', 'calls': 4, 'prompt': 2015, 'output': 751} learned ['finn knows The dragon was a toy'] 
+BEATS ["Finns arrow strikes Kael's dagger blade on the ground.", "Kael throws his dagger at Finn's shoulder as Finn ducks under it."] 
+SUMMARY A battle breaks out between Finn and Kael near the bakery. Kael attacks with a weapon while Finn dodges his throw.
+  0 wide alley dusk [('elena', 'arms_crossed', 'angry')] elena | It was a trick.
+  1 medium alley dusk [('kael', 'stance', 'calm')] kael | You'll have to prove it.
+  2 close alley dusk [('finn', 'arms_crossed', 'shocked')] None | 
+  3 medium alley dusk [('elena', 'arms_crossed', 'angry'), ('finn', 'stand', 'shocked')] elena | You're a liar.
+  4 close alley dusk [('finn', 'stance', 'angry')] finn | I didn't say it.
+  5 close alley dusk [('kael', 'stance', 'angry')] kael | You were scared! That wound is a lie!
+  6 close alley dusk [('kael', 'arms_crossed', 'calm')] None | 
+  7 wide alley dusk [('finn', 'arms_crossed', 'happy'), ('kael', 'stand', 'calm')] None | 
+  8 close alley dusk [('elena', 'stand', 'angry')] None | 
+  9 clash alley dusk [('kael', 'stance', 'calm'), ('elena', 'guard', 'angry')] None | 
+  10 medium alley dusk [('finn', 'arms_crossed', 'happy')] None | 
+  11 close alley dusk [('elena', 'stand', 'angry')] None | 

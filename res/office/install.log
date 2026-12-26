@@ -1,0 +1,21 @@
+Installing uv
+downloading uv 0.14.0 x86_64-unknown-linux-gnu
+installing to /home/runner/.local/bin
+  uv
+  uvx
+everything's installed!
+  Qwen3.5-2B-Q4_K_M.gguf  1222 MB
+  kokoro-v1.0.int8.onnx  88 MB
+  voices-v1.0.bin  27 MB
+  llama-b13723-bin-ubuntu-x64.tar.gz  24 MB
+  tokenizer.json  3 MB
+  speech_encoder_q4.onnx  1 MB
+  speech_encoder_q4.onnx_data  219 MB
+  embed_tokens_q4.onnx  0 MB
+  embed_tokens_q4.onnx_data  36 MB
+  language_model_q4.onnx  0 MB
+  language_model_q4.onnx_data  195 MB
+  conditional_decoder_q4.onnx  2 MB
+  conditional_decoder_q4.onnx_data  235 MB
+
+Ready. Type:  bear

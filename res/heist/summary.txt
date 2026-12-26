@@ -1,0 +1,5 @@
+install exit 0 seconds 32
+make1 exit 0 wall 172
+make2 exit 0 wall 141
+memory before 1027 peak 5132 MB
+video seconds 48.708333
