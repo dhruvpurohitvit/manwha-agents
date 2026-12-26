@@ -23,39 +23,41 @@ class Fake:
 
 
 def person(name, gender, role):
-    return dict(name=name, gender=gender, role=role, job="Clerk", trait="Careful", wants="To keep the plant", talks="Short and dry", hair="black", top="green", wears="Work overalls", age="middle-aged", mark="round glasses")
+    return dict(name=name, gender=gender, role=role, job="Clerk", trait="patient", wants="To keep the plant", talks="Short and dry", hair="black", top="green", wears="Work overalls", age="middle-aged", mark="round glasses")
 
 
 BIBLE = dict(title="Leaf", world="A tired office", genre="comedy", logline="Two rivals hide one plant.", questions=["Who sent the plant?", "Why does the boss hate plants?"],
              cast=[person("Asha", "she", "protagonist"), person("Ravi", "he", "antagonist"), person("Mr. Bose", "he", "ally")])
 
+WHO = {"people": [dict(who="A clerk", name="")]}
+
 
 @pytest.fixture
 def lore(tmp_path):
     l = Lore(Blackboard(tmp_path / "b.db"))
-    l.ensure_bible(Fake(BIBLE), "Two workers hide a plant")
+    l.ensure_bible(Fake(WHO, BIBLE), "Two workers hide a plant")
     return l
 
 
 def test_any_story_gets_its_own_cast(lore):
     c = lore.characters()
     assert set(c) == {"asha", "ravi", "bose"}
-    assert len({x.voice for x in c.values()}) == 3 and len({x.model for x in c.values()}) == 3
+    assert len({x.voice for x in c.values()}) == 3
     assert all((ROOT / f"renderer/models/{x.model}.vrm").is_file() and re.fullmatch("#[0-9a-f]{6}", x.tint["hair"]) for x in c.values())
+    assert c["asha"].model == "Darkness_Shibu" and {c["ravi"].model, c["bose"].model} == {"HairSample_Male", "Sakurada_Fumiriya"}  # nobody gets the wrong body
     assert lore.about()["title"] == "Leaf" and len(lore.open_threads()) == 2
     lore.ensure_bible(Fake(), "something else")  # a second clip never asks again
 
 
 def test_a_repeated_name_is_changed_not_dropped(tmp_path):
     l = Lore(Blackboard(tmp_path / "b.db"))
-    l.ensure_bible(Fake({**BIBLE, "cast": [person("Asha", "she", "protagonist"), person("Asha Two", "she", "ally"), person("Ravi", "he", "antagonist")]}), "x")
+    l.ensure_bible(Fake(WHO, {**BIBLE, "cast": [person("Asha", "she", "protagonist"), person("Asha Two", "she", "ally"), person("Ravi", "he", "antagonist")]}), "x")
     assert set(l.characters()) == {"asha", "mira", "ravi"} and l.characters()["mira"].name == "Mira"
 
 
-def test_no_model_uses_the_sample_series(tmp_path):
-    l = Lore(Blackboard(tmp_path / "b.db"))
-    l.ensure_bible(Writer("none"), "x")
-    assert "jin" in l.characters() and l.about()["title"] == "Last Bell"
+def test_without_a_model_the_user_is_told(tmp_path):
+    with pytest.raises(RuntimeError, match="bear setup"):
+        Lore(Blackboard(tmp_path / "b.db")).ensure_bible(Writer("none"), "x")
 
 
 def F(s, p, v):
@@ -105,7 +107,7 @@ def test_who_died(text, dead):
 def test_dead_people_stay_out_and_comedy_has_no_punch(lore):
     lore.add_fact(Fact(subject="ravi", predicate="status", object="dead", since=2))
     P = lambda a, l="": dict(actor=a, feels="calm", pose="stand", line=l)
-    head = dict(beats=["Asha asks Ravi and Mr. Bose about the key."], summary="Asha asks about the key.", location="rooftop", mood="day")
+    head = dict(beats=[dict(event="Asha asks Ravi and Mr. Bose about the key.", place="The tea room", stage="bedroom", mood="day")], summary="Asha asks about the key.")
     w = Fake(head, dict(panels=[P("asha", "Where is it?"), P("bose", "Not here."), P("asha", "Liar."), P("bose"), P("asha", "Give it."), P("bose", "No.")]))
     panels, _, _ = write_segment(w, lore.brief(2, "The key"), 6, 1)
     assert not any(c.id == "ravi" for p in panels for c in p.cast) and not any(p.framing == "clash" for p in panels)
@@ -128,16 +130,30 @@ def test_painter_is_told_who_was_invented_and_where():
 
 
 def test_a_narrated_line_keeps_only_the_speech():
-    raw = dict(action="x", framing="close", angle="eye", location="street", mood="night", speaker="leo", sfx="none", cast=[dict(id="leo", pose="stand", emotion="calm")], line="Leo grabbed Sarah's arm and whispered, 'Get a hold of yourself,'.")
+    raw = dict(framing="close", angle="eye", location="street", mood="night", speaker="leo", sfx="none", cast=[dict(id="leo", pose="stand", emotion="calm")], line="Leo grabbed Sarah's arm and whispered, 'Get a hold of yourself,'.")
     assert finish_panel(raw, 0, 1, {"leo"}, None).line == "Get a hold of yourself."
 
 
-def test_invented_people_do_not_share_a_face_mark(tmp_path):
-    from swarm.lore import different
-    got = different([dict(mark="freckles"), dict(mark="freckles"), dict(mark="none"), dict(mark="freckles")])
-    marks = [c["mark"] for c in got]
-    assert marks[0] == "freckles" and marks[2] == "none" and len(set(marks)) == 4
+def test_invented_people_do_not_share_a_face_mark(lore):
+    marks = [x.look.split(" and ")[-1] for x in lore.characters().values()]
+    assert marks[0] == "round glasses" and len(set(marks)) == 3
     assert "\\U0010FFFF" in gbnf(beats_schema(1))  # English letters only
+
+
+def test_the_users_own_people_are_used(tmp_path):
+    f = Fake({"people": [dict(who="A cook", name="José"), dict(who="A judge", name="Invented"), dict(who="His cat", name="मिनी"), dict(who="A friend", name="Lee")]},
+             {**BIBLE, "cast": [person(n, "he", r) for n, r in (("José", "protagonist"), ("Sam", "antagonist"), ("मिनी", "ally"), ("Lee", "ally"))]})
+    l = Lore(Blackboard(tmp_path / "b.db"))
+    l.ensure_bible(f, "José cooks for a judge with मिनी and Lee")
+    assert [c.name for c in l.characters().values()] == ["José", "Sam", "मिनी", "Lee"] and "person_c" in l.characters()
+    assert "Invented" not in f.asked[1]  # a name the user never wrote
+
+
+def test_somebody_new_can_join_later(lore):
+    assert lore.join(Fake(), 2, "Asha hides the plant from Ravi") == []  # nobody new, so the model is not asked
+    f = Fake({"people": [dict(who="A gardener", name="Tomas"), dict(who="A clerk", name="Asha")]}, person("Tomas", "he", "ally"))
+    assert lore.join(f, 2, "Tomas the gardener catches Asha") == ["Tomas"]
+    assert set(lore.characters()) == {"asha", "ravi", "bose", "tomas"} and any("Tomas" in c for c in lore.brief(2, "x")["cast"])
 
 
 def test_cut_text_ends_at_a_whole_part():

@@ -7,12 +7,11 @@ from . import ROOT
 from .schemas import CharacterSheet, Fact, StoryStateHandoff
 
 DIM = 384
-# Known 3D models: who they can play. Files that are not here can play anyone.
-MODELS_3D = {"HairSample_Male": "he", "Sakurada_Fumiriya": "he", "Darkness_Shibu": "he", "Sendagaya_Shibu": "he", "Vita": "he", "Sendagaya_Shino": "she", "HairSample_Female": "she", "Vivi": "she", "Victoria_Rubin": "she"}
-HAIR = {"black": "#23222e", "brown": "#6b4430", "blond": "#d8b878", "red": "#a8382c", "silver": "#c3cad8", "blue": "#3f5fa8", "white": "#e9e6ee", "pink": "#d68aa6"}
+BODIES = {"he": ["HairSample_Male", "Sakurada_Fumiriya"], "she": ["Darkness_Shibu", "Sendagaya_Shino", "Sendagaya_Shibu"]}
+HAIR = {"black": "#23222e", "brown": "#6b4430", "blond": "#d8b878", "red": "#a8382c", "silver": "#c3cad8", "blue": "#3f5fa8", "white": "#e9e6ee", "grey": "#8d8f99", "pink": "#d68aa6"}
 TOP = {"black": "#2b2c38", "grey": "#6a7080", "navy": "#33456f", "red": "#a33a3a", "green": "#3f6f55", "white": "#e8e8ec", "purple": "#5c4686", "orange": "#c9722f"}
 VOICES = {("he", "protagonist"): "neutral_protagonist", ("he", "antagonist"): "gravelly_antagonist", ("he", "ally"): "energetic_sidekick", ("she", "protagonist"): "soft_female", ("she", "antagonist"): "soft_female", ("she", "ally"): "bright_female"}
-AGE = ["teenage", "young", "middle-aged", "old"]
+AGE = ["child", "teenage", "young", "middle-aged", "old"]
 MARK = ["none", "a scar through one eyebrow", "round glasses", "freckles", "short beard", "an eye patch", "tired sunken eyes", "a small mole under one eye", "heavy eyebrows", "a crooked nose"]
 SPARE = {"he": ["Doyun", "Rowan", "Taeho", "Silas"], "she": ["Mira", "Sora", "Elin", "Yuna"]}
 SINGLE = {"status", "injury", "location"}  # one value at a time; the rest can add up
@@ -21,16 +20,6 @@ GONE = ("dead", "missing")
 
 def words(t: str) -> set[str]:
     return {w for w in re.findall(r"[a-z]{3,}", t.lower())} - {"the", "and", "his", "her", "that", "was", "with", "from", "their", "for"}
-
-
-def different(cast: list[dict]) -> list[dict]:
-    """Nobody shares a face mark with someone else in the series."""
-    used = set()
-    for c in cast:
-        if c["mark"] in used:
-            c["mark"] = next(m for m in MARK if m not in used and m != "none")
-        used.add(c["mark"])
-    return cast
 
 
 def whole(t: str, limit: int) -> str:
@@ -43,8 +32,10 @@ def whole(t: str, limit: int) -> str:
 
 def describe(c: dict) -> str:
     """One fixed sentence per character, so every panel is painted from the same words."""
-    who = {"he": "boy" if c["age"] == "teenage" else "man", "she": "girl" if c["age"] == "teenage" else "woman"}[c["gender"]]
-    return f"{'an' if c['age'][0] == 'o' else 'a'} {c['age']} {who} with {c['hair']} hair" + ("" if c["mark"] == "none" else f" and {c['mark']}")
+    young = c["age"] in ("child", "teenage")
+    who = {"he": "boy" if young else "man", "she": "girl" if young else "woman"}[c["gender"]]
+    age = "small" if c["age"] == "child" else c["age"]
+    return f"{'an' if age == 'old' else 'a'} {age} {who} with {c['hair']} hair" + ("" if c["mark"] == "none" else f" and {c['mark']}")
 
 
 def embed(text: str) -> bytes:
@@ -91,7 +82,7 @@ class Lore:
             self.save_bible(yaml.safe_load(f))
 
     def save_bible(self, d: dict) -> None:
-        for k in ("title", "logline", "genre", "world"):
+        for k in ("title", "logline", "genre", "world", "today"):
             self.con.execute("INSERT OR IGNORE INTO about VALUES(?,?)", (k, str(d.get(k, ""))))
         for c in d["characters"]:
             s = CharacterSheet(**c)
@@ -102,36 +93,57 @@ class Lore:
             self.con.execute("INSERT OR IGNORE INTO threads(text,opened) VALUES(?,1)", (t,))
 
     def about(self) -> dict:
-        return {"title": "Untitled", "logline": "", "genre": "drama", "world": ""} | dict(self.con.execute("SELECT k,v FROM about WHERE v<>''").fetchall())
+        return {"title": "Untitled", "logline": "", "genre": "drama", "world": "", "today": "yes"} | dict(self.con.execute("SELECT k,v FROM about WHERE v<>''").fetchall())
 
     def ensure_bible(self, writer, premise: str) -> None:
-        """A series that has no cast yet gets one invented from the user's sentence. Without a model, the sample series."""
+        """A series that has no cast yet gets one invented from the user's sentence."""
         if self.characters():
             return
         if writer.kind == "template":
-            return self.load_bible(ROOT / "config/series_bible.yaml")
+            raise RuntimeError("Bear needs its story model to invent this story: run `bear setup`")
         from .storyboard import invent
-        raw, cast, free, voices = invent(writer, premise), [], sorted(p.stem for p in (ROOT / "renderer/models").glob("*.vrm")), set()
-        for c in different(raw["cast"]):
-            cid = re.sub(r"[^a-z]", "", re.sub(r"^(mr|mrs|ms|dr|miss|sir|lady|lord|captain|professor)\b\.? *", "", c["name"].lower()).split(" ")[0])[:20]
-            if len(cid) < 2 or cid in {x["id"] for x in cast}:  # a repeated name would confuse the story, so pick a free one
-                c["name"] = next(n for n in SPARE[c["gender"]] if n.lower() not in {x["id"] for x in cast})
-                cid = c["name"].lower()
-            wears = whole(c["wears"], 60)
-            worn = next((k for k in re.findall("[a-z]+", wears.lower()) if k in TOP), None)
-            fits = [m for m in free if MODELS_3D.get(m, c["gender"]) == c["gender"]]
-            pool = fits or [m for m in MODELS_3D if MODELS_3D[m] == c["gender"] and (ROOT / f"renderer/models/{m}.vrm").is_file()]
-            model = pool[len(cast) % len(pool)]
-            if model in free:
-                free.remove(model)
-            v = VOICES[c["gender"], c["role"]]
-            v = next((x for x in [v] + [x for (g, _), x in VOICES.items() if g == c["gender"]] if x not in voices), v)
-            voices.add(v)
-            cast.append(dict(id=cid, name=c["name"].strip(), gender=c["gender"], role=c["role"], traits=[c["job"].strip(), c["trait"].strip()], want=c["wants"].strip(), talks=c["talks"].strip(), voice=v, model=model,
-                             outfit=wears if worn else f"{wears}, {c['top']}", look=describe(c), tint={"hair": HAIR[c["hair"]], "top": TOP[worn or c["top"]]} | ({"age": "teen"} if c["age"] == "teenage" else {})))
-        if len(cast) < 2:
-            raise ValueError("the invented cast was not usable")
-        self.save_bible({**raw, "world": whole(raw["world"], 90), "characters": cast, "threads": raw["questions"]})
+        raw, cast = invent(writer, premise), []
+        for c in raw["cast"]:
+            cast.append(self.sheet(c, cast))
+        self.save_bible({**raw, "world": whole(raw["world"], 90), "characters": [c.model_dump() for c in cast], "threads": raw["questions"]})
+
+    def join(self, writer, segment: int, request: str) -> list[str]:
+        """Somebody the user names for the first time in a later clip gets a face, a voice and a place in the story."""
+        cast = list(self.characters().values())
+        known = {w for c in cast for w in re.findall(r"\w+", c.name.lower())} | words(" ".join(self.about().values()))
+        if writer.kind == "template" or len(cast) >= 8 or not {w.lower() for w in re.findall(r"\b[^\W\d_a-z]\w+", request)} - known:
+            return []
+        from .storyboard import newcomer, people
+        new = [p for p in people(writer, request) if p["name"] and not set(re.findall(r"\w+", p["name"].lower())) & known][:8 - len(cast)]
+        for p in new:
+            cast.append(self.sheet(newcomer(writer, self.brief(segment, request), request, p), cast))
+            self.con.execute("INSERT OR IGNORE INTO characters VALUES(?,?)", (cast[-1].id, cast[-1].model_dump_json()))
+        return [p["name"] for p in new]
+
+    @staticmethod
+    def sheet(c: dict, cast: list[CharacterSheet]) -> CharacterSheet:
+        """The model's form becomes a character who shares no id, face mark, and if possible no body or voice, with the others."""
+        ids, free = {x.id for x in cast}, lambda pool, used: next((x for x in pool if x not in used), pool[len(cast) % len(pool)])
+        name = c["name"].strip()
+        cid = re.sub(r"[^a-z]", "", re.sub(r"^(mr|mrs|ms|dr|miss|sir|lady|lord|captain|professor)\b\.? *", "", name.lower()).split(" ")[0])[:20]
+        if cid in ids:  # a repeated name would confuse the story
+            name = next(n for n in SPARE[c["gender"]] if n.lower() not in ids)
+            cid = name.lower()
+        elif len(cid) < 2:  # a name in another alphabet
+            cid = "person_" + "abcdefgh"[len(cast)]
+        used = {x.look.split(" and ", 1)[-1] for x in cast}
+        if c["mark"] in used:
+            c["mark"] = next(m for m in MARK if m not in used and m != "none")
+        wears = whole(c["wears"], 60)
+        worn = next((k for k in re.findall("[a-z]+", wears.lower()) if k in TOP), None)
+        age = {"child": "child", "teenage": "teen"}.get(c["age"], "adult")
+        model = free(BODIES[c["gender"]][::1 if age == "adult" else -1], {x.model for x in cast})  # the last bodies wear a school uniform
+        twins = sum(x.model == model for x in cast)
+        first = VOICES[c["gender"], c["role"]]
+        return CharacterSheet(id=cid, name=name, gender=c["gender"], role=c["role"], traits=[c["job"].strip(), c["trait"]], want=c["wants"].strip(), talks=c["talks"],
+                              voice=free([first] + [v for (g, _), v in VOICES.items() if g == c["gender"] and v != first], {x.voice for x in cast}),
+                              model=model,
+                              outfit=wears if worn else f"{wears}, {c['top']}", look=describe(c), tint={"hair": HAIR[c["hair"]], "top": TOP[worn or c["top"]]} | {"age": age} | ({"height": str(round(1 - .06 * twins, 2))} if twins else {}))
 
     def learn(self, segment: int, news: dict) -> list[str]:
         """Code decides what becomes true. A death counts from the next clip, because this one shows it."""

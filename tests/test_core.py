@@ -143,7 +143,7 @@ def test_memory_over_time(tmp_path):
 
 
 def test_repairs_and_template(tmp_path):
-    raw = dict(action="x", framing="clash", angle="eye", location="street", mood="night", speaker="ghost", line=' "Run" ', sfx="none", cast=[{"id": "jin", "pose": "stand", "emotion": "calm"}, {"id": "ghost", "pose": "stand", "emotion": "calm"}])
+    raw = dict(framing="clash", angle="eye", location="street", mood="night", speaker="ghost", line=' "Run" ', sfx="none", cast=[{"id": "jin", "pose": "stand", "emotion": "calm"}, {"id": "ghost", "pose": "stand", "emotion": "calm"}])
     p = finish_panel(raw, 0, 1, {"jin"}, None)
     assert p.framing == "medium" and [c.id for c in p.cast] == ["jin"] and p.line == "Run." and p.speaker == "narrator"
     l = Lore(Blackboard(tmp_path / "b.db"))

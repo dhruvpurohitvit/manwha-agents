@@ -25,8 +25,7 @@ def _enum(t):
 
 
 def beats_schema(n: int) -> dict:
-    s = lambda m: {"type": "string", "maxLength": m}
-    return _obj(beats={"type": "array", "items": {"type": "string", "minLength": 40, "maxLength": 170}, "minItems": n, "maxItems": n}, summary={"type": "string", "minLength": 40, "maxLength": 300}, location=_enum(Location), mood=_enum(Mood))
+    return _obj(beats={"type": "array", "items": _obj(event=_text(40, 170), place=_text(4, 50), stage=_enum(Location), mood=_enum(Mood)), "minItems": n, "maxItems": n}, summary=_text(40, 300))
 
 
 LINE = 84
@@ -38,8 +37,8 @@ SHOTS = [  # the rhythm of a beat: framing, speaks?, people. Code owns this, so 
 
 
 TALKS = ["short and dry", "polite but sharp", "fast, jokes when scared", "warm and teasing", "cold and formal", "blunt and loud", "quiet, asks questions", "sarcastic"]
-TRAITS = ["stubborn", "cruel", "loyal", "proud", "gentle", "reckless", "patient", "bitter", "greedy", "curious", "haunted", "fearless", "cunning", "honest"]
-CLASH = {"action", "fantasy", "thriller", "horror"}  # other genres get a silent look instead of a punch
+TRAITS = ["stubborn", "cruel", "loyal", "proud", "gentle", "reckless", "patient", "bitter", "greedy", "curious", "haunted", "fearless", "cunning", "honest", "cheerful", "shy", "clumsy", "anxious", "playful"]
+CLASH = {"action", "fantasy", "thriller", "horror", "sci-fi"}  # other genres get a silent look instead of a punch
 
 
 def _text(lo: int, hi: int) -> dict:
@@ -49,7 +48,7 @@ def _text(lo: int, hi: int) -> dict:
 def tell(brief: dict) -> str:
     """The brief as short plain lines: about half the tokens of JSON."""
     b, p = brief, brief.get("previous")
-    rows = [f"STORY: {b['series']['title']} ({b['series']['genre']}). {b['series']['logline']}", "CAST:\n" + "\n".join(b["cast"])]
+    rows = [f"STORY: {b['series']['title']} ({b['series']['genre']}). {b['series']['logline']}", f"WORLD: {b['series'].get('world') or 'today'}", "CAST:\n" + "\n".join(b["cast"])]
     if b["absent"]:
         rows.append("GONE, cannot act or speak: " + "; ".join(b["absent"]))
     if b["facts"]:
@@ -57,21 +56,49 @@ def tell(brief: dict) -> str:
     if b["memories"]:
         rows.append("EARLIER:\n" + "\n".join(b["memories"]))
     if p:
-        rows.append(f"JUST HAPPENED: {p['summary']}")
+        rows.append(f"JUST HAPPENED: {p['summary']}" + (f" Place: {p['place']}." if p.get('place') else ""))
     if b["threads"]:
         rows.append("OPEN QUESTIONS: " + " ".join(b["threads"]))
     return "\n".join(rows)
 
 
+def people(w: Writer, text: str) -> list[dict]:
+    """Who the user wrote about. A name counts only if it really stands in the text."""
+    got = w.ask(f"TEXT: {text[:600]}\n\nList every person or talking creature in TEXT once, the main one first. Add nobody. who: what TEXT says about them, with age and he or she if known. name: their name as written in TEXT, or empty if TEXT gives none.",
+                _obj(people={"type": "array", "items": _obj(who=_text(3, 60), name={"type": "string", "maxLength": 20}), "minItems": 1, "maxItems": 5}), 7, 330, .1)["people"]
+    out, seen = [], set()
+    for p in got:
+        n = p["name"].strip()
+        n = n if n and re.search(rf"(?<!\w){re.escape(n)}(?!\w)", text) else ""
+        if (n or p["who"]).lower() not in seen:
+            seen.add((n or p["who"]).lower())
+            out.append({"who": p["who"], "name": n})
+    return out
+
+
+def person(role: list[str], name: str = "") -> dict:
+    """The form for one character. The part comes first and the name last, so the model decides who this is before naming them."""
+    from .lore import AGE, HAIR, MARK, TOP
+    return _obj(role={"enum": role}, job=_text(4, 45), name={"enum": [name]} if name else _text(2, 14), gender={"enum": ["he", "she"]}, trait={"enum": TRAITS}, wants=_text(8, 70), talks={"enum": TALKS},
+                age={"enum": AGE}, hair={"enum": list(HAIR)}, mark={"enum": MARK}, top={"enum": list(TOP)}, wears=_text(4, 60))
+
+
+HOW = ("job is who they are in this story and to each other. protagonist: the hero. antagonist: who stands in the way, or the rival. ally: on the hero's side. wears: clothes that fit the job and the world, in the colour of top. "
+       "mark: different for each person. age and gender: as the idea says. Names are simple, fit the setting and all differ. ")
+
+
 def invent(w: Writer, premise: str) -> dict:
     """A cast and an opening situation from one sentence."""
-    from .lore import AGE, HAIR, MARK, TOP
-    # The part comes first and the name last, so the model decides who this person is before naming them.
-    who = lambda role: _obj(role={"enum": [role]}, job=_text(4, 45), name={"type": "string", "minLength": 2, "maxLength": 14}, gender={"enum": ["he", "she"]}, trait={"enum": TRAITS}, wants=_text(8, 70), talks={"enum": TALKS},
-                            age={"enum": AGE}, hair={"enum": list(HAIR)}, mark={"enum": MARK}, top={"enum": list(TOP)}, wears=_text(4, 60))
-    return w.ask(f"IDEA: {premise[:600]}\n\nCreate the series for this idea. Use the people and names in the idea; invent only who is missing. Names are simple and fit the setting. "
-                 "job is who they are in this story and to each other. The protagonist is the hero of the idea. The antagonist is the villain: the person who did the harm or stands in the way. The ally helps the hero. What they want must clash. The two questions are mysteries the story must answer later. wears: clothes that fit the job and the world, in the colour of top. mark: different for each person. world: the place and time of the IDEA and how it looks, in a few words. age and gender: as the idea says. Everyone has a different name.",
-                 _obj(title=_text(3, 30), genre=_enum(Genre), logline=_text(30, 160), world=_text(12, 90), cast={"type": "array", "each": [who("protagonist"), who("antagonist"), who("ally")]}, questions={"type": "array", "items": _text(15, 90), "minItems": 2, "maxItems": 2}), 7, 900)
+    known = people(w, premise)
+    known += [{"who": "someone new who fits the idea", "name": ""}] * (3 - len(known))
+    return w.ask(f"IDEA: {premise[:600]}\n\nCreate the series for this idea. PEOPLE, in this order:\n" + "\n".join(f"{i + 1}. {(p['name'] + ', ') if p['name'] else ''}{p['who']}" for i, p in enumerate(known)) +
+                 f"\n\n{HOW}What they want must clash. The two questions are mysteries the story must answer later. world: the place and time of the IDEA and how it looks, in a few words. today: yes only if it happens on Earth in the present day.",
+                 _obj(title=_text(3, 30), genre=_enum(Genre), logline=_text(30, 160), world=_text(12, 90), today={"enum": ["yes", "no"]}, cast={"type": "array", "each": [person(["antagonist", "ally"] if i else ["protagonist"], p["name"]) for i, p in enumerate(known)]},
+                      questions={"type": "array", "items": _text(15, 90), "minItems": 2, "maxItems": 2}), 7, 300 + 220 * len(known))
+
+
+def newcomer(w: Writer, brief: dict, request: str, who: dict) -> dict:
+    return w.ask(f"{tell(brief)}\n\nNEXT: {request[:600]}\n\nDescribe the new person {who['name']} ({who['who']}). {HOW}", person(["ally", "antagonist"], who["name"]), 7, 260)
 
 
 def extract(w: Writer, lore, segment: int, panels: list[PanelBlueprint], hand: StoryStateHandoff, beats: list[str], request: str = "") -> dict:
@@ -122,9 +149,9 @@ def _norm(x: str) -> str:
     return re.sub(r"\W+", " ", x.lower()).strip()
 
 
-def shot_schema(shots: list, ids: list[str], actions: bool) -> dict:
+def shot_schema(shots: list, ids: list[str]) -> dict:
     return _obj(panels={"type": "array", "each": [_obj(actor={"enum": ids}, feels=_enum(Emotion), pose=_enum(Pose),
-        **({"action": {"type": "string", "minLength": 8, "maxLength": 70}} if actions else {}), **({"aim": _text(8, 48), "line": _text(6, LINE)} if talk else {})) for _, talk, _ in shots]})
+        **({"aim": _text(8, 48), "line": _text(6, LINE)} if talk else {})) for _, talk, _ in shots]})
 
 
 def gbnf(schema: dict) -> str:
@@ -211,7 +238,7 @@ class Writer:
         self.usage = {"calls": 0, "prompt": 0, "output": 0}
 
     def ask(self, user: str, schema: dict, seed: int, limit: int, heat: float = .75) -> dict:
-        r = httpx.post((self.url or SERVER.start(self.path, self.ctx, self.gpu)).rstrip("/") + "/v1/chat/completions", timeout=600, trust_env=False, json={
+        r = httpx.post((self.url or SERVER.start(self.path, self.ctx, self.gpu)).rstrip("/") + "/v1/chat/completions", timeout=3600, trust_env=False, json={
             "messages": [{"role": "system", "content": RULES}, {"role": "user", "content": user}], "temperature": heat, "repeat_penalty": 1.08, "seed": seed, "max_tokens": limit,
             "cache_prompt": True, "chat_template_kwargs": {"enable_thinking": False}, "grammar": gbnf(schema)})
         r.raise_for_status()
@@ -257,7 +284,7 @@ def finish_panel(raw: dict, i: int, seed: int, allowed: set[str], prev: PanelBlu
     cam = "impact_shake" if framing == "clash" else r.choice({"close": ["dolly_in", "dolly_in", "dutch_tilt"], "medium": ["dolly_in", "pan_left", "pan_right", "whip_pan"], "wide": ["dolly_out", "dolly_in", "pan_left", "pan_right"]}[framing])
     sfx = "impact" if framing == "clash" else "whoosh" if cam == "whip_pan" else raw["sfx"]
     return PanelBlueprint(index=i, seconds=round(max(1.3 if framing != "wide" else 1.9, .55 + .34 * len(line.split())), 2), framing=framing, angle=raw["angle"], camera=cam,
-                          location=raw["location"], mood=raw["mood"], cast=cast, speaker=sp, line=line, sfx=sfx, action=raw["action"], seed=seed * 1000 + i)
+                          place=raw.get("place", ""), location=raw["location"], mood=raw["mood"], cast=cast, speaker=sp, line=line, sfx=sfx, seed=seed * 1000 + i)
 
 
 ARC = [  # used when no language model is installed; also the smoke test
@@ -265,24 +292,26 @@ ARC = [  # used when no language model is installed; also the smoke test
     ("medium", "eye", ["A", "B"], "point", "smug", "B", "Nobody remembers you. Why should I?", "none"), ("close", "low", ["B"], "stand", "smug", "B", "Go home while you still can.", "none"),
     ("close", "eye", ["A"], "stand", "angry", "A", "Not tonight.", "heartbeat"), ("clash", "eye", ["A", "B"], "stance", "angry", None, "", "impact"),
     ("close", "high", ["B"], "stand", "shocked", "B", "How are you this strong?", "none"), ("wide", "low", ["A"], "stance", "determined", "narrator", "He finally remembered that night.", "wind"),
-    ("close", "eye", ["C"], "stand", "afraid", "C", "Jin, what did they do to you?", "none"), ("medium", "eye", ["C", "A"], "reach", "sad", "A", "Stay behind me.", "none")]
+    ("close", "eye", ["C"], "stand", "afraid", "C", "{A}, what did they do to you?", "none"), ("medium", "eye", ["C", "A"], "reach", "sad", "A", "Stay behind me.", "none")]
 
 
 def template(brief: dict, n: int, seed: int) -> tuple[list[dict], dict]:
     ids = [c.split(":")[0] for c in brief["cast"]]
     ids = (ids * 3)[:3]
     prev = brief.get("previous") or {}
+    line_for = {"{A}": (brief["cast"] or ["x: You"])[0].split(": ")[1].split(",")[0]}
     loc, mood = ["rooftop", "street"][brief["segment"] % 2 ^ 1], ["night", "menace", "dusk"][(brief["segment"] - 1) % 3]
     out = []
     for i in range(n):
         f, a, who, pose, emo, sp, line, sfx = ARC[i % len(ARC)]
+        line = line.replace("{A}", line_for["{A}"])
         m = {"A": ids[0], "B": ids[1], "C": ids[2]}
         cast = [{"id": m[k], "pose": pose if j == 0 or f != "medium" else "guard", "emotion": emo if j == 0 or f == "clash" else "determined"} for j, k in enumerate(who)]
-        out.append(dict(action=line or f"{f} shot", framing=f, angle=a, location=loc, mood=mood, cast=cast, speaker=m.get(sp, sp) or "none", line=line, sfx=sfx))
-    return out, dict(summary=(f"After: {prev['summary'][:120]} " if prev else "") + f"Clip {brief['segment']}: {ids[0]} faces {ids[1]} on the {loc}.", location=loc, mood=mood)
+        out.append(dict(framing=f, angle=a, location=loc, mood=mood, cast=cast, speaker=m.get(sp, sp) or "none", line=line, sfx=sfx))
+    return out, dict(summary=(f"After: {prev['summary'][:120]} " if prev else "") + f"Clip {brief['segment']}: {ids[0]} faces {ids[1]} on the {loc}.")
 
 
-def write_segment(w: Writer, brief: dict, n: int, seed: int, actions: bool = False) -> tuple[list[PanelBlueprint], StoryStateHandoff, dict]:
+def write_segment(w: Writer, brief: dict, n: int, seed: int) -> tuple[list[PanelBlueprint], StoryStateHandoff, dict]:
     allowed = {c.split(":")[0] for c in brief["cast"]}
     ids = sorted(allowed)
     if not ids:
@@ -292,18 +321,20 @@ def write_segment(w: Writer, brief: dict, n: int, seed: int, actions: bool = Fal
     else:
         state, last = tell(brief), (brief.get("previous") or {}).get("last_line", "")
         plan = [SHOTS[(seed + b) % len(SHOTS)][:min(6, n - b * 6)] for b in range((n + 5) // 6)]
-        if brief["series"]["genre"] not in CLASH:
+        fight = brief["series"]["genre"] in CLASH or bool(re.search(r"\b(fight|punch|battle|duel|attack|kick|hits?\b)", brief["request"], re.I))
+        if not fight:
             plan = [[("medium", 0, 2) if x[0] == "clash" else x for x in b] for b in plan]
-        head = w.ask(f"{state}\n\nTHIS CLIP: {brief['request']}\n\nWrite {len(plan)} beat(s) that make THIS CLIP happen now, on screen, right after what just happened. A beat is one sentence with one event: who does what to whom, using which object, and what that changes. " + ("" if brief["series"]["genre"] in CLASH else "Nobody hits anyone: the tension is in secrets, embarrassment and choices. ") + "Then a two-sentence summary for the next writer: plain facts, names, objects.", beats_schema(len(plan)), seed, 220 * len(plan) + 300)
+        head = w.ask(f"{state}\n\nTHIS CLIP: {brief['request']}\n\nWrite {len(plan)} beat(s) that make THIS CLIP happen now, on screen, right after what just happened. A beat is one sentence with one event: who does what to whom, using which object, and what that changes. place: exactly where it happens, in the WORLD. stage: the closest film set: street for any open or public place, classroom for any large room, bedroom for any small room, corridor, alley, forest for nature, rooftop. " + ("" if fight else "Nobody hits anyone: the tension is in secrets, embarrassment and choices. ") + "Then a two-sentence summary for the next writer: plain facts, names, objects.", beats_schema(len(plan)), seed, 260 * len(plan) + 200)
         raw = []
-        for b, (beat, shots) in enumerate(zip(head["beats"], plan)):
+        for b, (at, shots) in enumerate(zip(head["beats"], plan)):
+            beat = at["event"]
             old = [p["line"] for p in raw if p["line"]]
             ask = "\n".join(f"{i + 1}. {f}, " + ("speaks" if t else "silent") for i, (f, t, _) in enumerate(shots))
-            ask = (f"{state}\n\nTHIS CLIP: {brief['request']}\nNOW: {beat}\n" + ("Said so far: " + " ".join(f'{p["speaker"]} "{p["line"]}"' for p in [p for p in raw if p["line"]][-4:]) + "\n" if old else f'Last words of the previous clip: "{last}"\n' if last else "") +
+            ask = (f"{state}\n\nTHIS CLIP: {brief['request']}\nNOW, at {at['place']}: {beat}\n" + ("Said so far: " + " ".join(f'{p["speaker"]} "{p["line"]}"' for p in [p for p in raw if p["line"]][-4:]) + "\n" if old else f'Last words of the previous clip: "{last}"\n' if last else "") +
                    f"\nFill in {len(shots)} panels that play out NOW from start to end. Someone different speaks each time. aim is what this speaker wants to get from the other one with the line, given what NOW says.\n{ask}")
             stale = {_norm(x) for x in old} | {_norm(m.split(": ")[-1]) for m in brief["memories"]} | {_norm(last)}
             for retry in range(2):
-                got = w.ask(ask, shot_schema(shots, ids, actions), seed + b + 50 * retry, 100 * len(shots) + 60)["panels"]
+                got = w.ask(ask, shot_schema(shots, ids), seed + b + 50 * retry, 100 * len(shots) + 60)["panels"]
                 new = [_norm(g["line"]) for g in got if "line" in g]
                 if len(set(new) - stale) >= len(new) - 1:
                     break
@@ -313,7 +344,7 @@ def write_segment(w: Writer, brief: dict, n: int, seed: int, actions: bool = Fal
                 other = next((x for x in [r["cast"][0]["id"] for r in reversed(raw)] + named + ids if x != g["actor"]), None)
                 last = next((c["emotion"] for r in reversed(raw) for c in r["cast"] if c["id"] == other), "determined")
                 cast = [{"id": g["actor"], "pose": "stance" if f == "clash" else g["pose"], "emotion": g["feels"]}] + ([{"id": other, "pose": "guard" if f == "clash" else "stand", "emotion": last}] if people == 2 and other else [])
-                raw.append(dict(action=g.get("action", beat[:160]), framing=f, angle="low" if f == "wide" or g["feels"] in ("angry", "smug") else "high" if g["feels"] in ("afraid", "sad") else "eye", location=head["location"], mood=head["mood"], cast=cast,
+                raw.append(dict(framing=f, angle="low" if f == "wide" or g["feels"] in ("angry", "smug") else "high" if g["feels"] in ("afraid", "sad") else "eye", place=at["place"].strip(" .,"), location=at["stage"], mood=at["mood"], cast=cast,
                                 speaker=g["actor"] if talk else "none", line=g.get("line", ""), sfx="heartbeat" if f == "close" and g["feels"] in ("afraid", "shocked") else "wind" if f == "wide" else "none"))
     panels: list[PanelBlueprint] = []
     used: set[str] = set()
@@ -323,5 +354,5 @@ def write_segment(w: Writer, brief: dict, n: int, seed: int, actions: bool = Fal
         used.add(_norm(r["line"]))
         panels.append(finish_panel(r, i, seed, allowed, panels[-1] if panels else None))
     lines = [p.line for p in panels if p.line]
-    h = StoryStateHandoff(segment=brief["segment"], summary=head["summary"], location=panels[-1].location, mood=panels[-1].mood, present=sorted({c.id for p in panels[-6:] for c in p.cast}), last_line=lines[-1] if lines else "", open_threads=brief["threads"])
-    return panels, h, {"writer": w.kind, "beats": head.get("beats", []), **w.usage}
+    h = StoryStateHandoff(segment=brief["segment"], summary=head["summary"], place=panels[-1].place, location=panels[-1].location, mood=panels[-1].mood, present=sorted({c.id for p in panels[-6:] for c in p.cast}), last_line=lines[-1] if lines else "", open_threads=brief["threads"])
+    return panels, h, {"writer": w.kind, "beats": [b["event"] for b in head.get("beats", [])], **w.usage}
