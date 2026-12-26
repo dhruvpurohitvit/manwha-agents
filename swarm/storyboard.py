@@ -84,26 +84,30 @@ def tell(brief: dict) -> str:
 
 
 def people(w: Writer, text: str) -> list[dict]:
-    """Who the user wrote about. A name counts only if it really stands in the text."""
-    got = w.ask(f"TEXT: {text[:600]}\n\nList every person or talking creature in TEXT once, the main one first. Add nobody. who: what TEXT says about them, with age and he or she if known. name: their name as written in TEXT, or empty if TEXT gives none. gender: read words like her, his, sister, husband.",
-                _obj(people={"type": "array", "items": _obj(who=_text(3, 60), name={"type": "string", "maxLength": 20}, gender={"enum": ["he", "she"]}), "minItems": 1, "maxItems": 5}), 7, 330, .1)["people"]
-    out, seen = [], set()
-    for p in got:
+    """Who the user wrote about. The form has one line for each capitalised name, so the model cannot forget one, and a line for people without a name."""
+    text = text[:600]
+    names = list(dict.fromkeys(re.findall(r"\b[A-Z][^\W\d_]+(?: [A-Z][^\W\d_]+)*", text)))[:12]
+    who = dict(who=_text(3, 60), gender={"enum": ["he", "she"]})
+    got = w.ask(f"TEXT: {text}\n\nnames: what each word is in TEXT. A robot or an animal with a name is a character. who: what TEXT says about them, with age if known. gender: read words like her, his, sister, husband. "
+                "others: every other character in TEXT who is not in names, the main one first. name: only if TEXT gives one, else empty. Add nobody.",
+                _obj(names=_obj(**{n: _obj(**{"is": {"enum": ["character", "place", "other word"]}}, **who) for n in names}),
+                     others={"type": "array", "items": _obj(**who, name={"type": "string", "maxLength": 20}), "minItems": 0 if names else 1, "maxItems": 4}), 7, 60 * len(names) + 260, .1)
+    out = [{"who": p["who"], "gender": p["gender"], "name": n} for n, p in got["names"].items() if p["is"] == "character"]
+    for p in got["others"]:
         n = p["name"].strip()
-        n = re.sub(r"^[a-z ]+(?=[A-Z])|(?<=\w) (the|a|an) .*$", "", n)  # "grandpa Oskar" is Oskar, "Dana the firefighter" is Dana
-        n = n if n and not n[0].islower() and re.search(rf"(?<!\w){re.escape(n)}(?!\w)", text) else ""
-        if (n or p["who"]).lower() not in seen:
-            seen.add((n or p["who"]).lower())
+        if not n or not re.search(rf"(?<!\w){re.escape(n)}(?!\w)", text) or re.search(rf"\b(a|an|the|his|her|their|\w+'s) (\w+ )?{re.escape(n.lower())}", text.lower()):
+            n = ""  # "a food critic" is not somebody called Critic
+        if not any(re.search(rf"\b{re.escape(x)}\b(?!')", f"{p['who']} {n}") for o in out for x in o["name"].split()) and p["who"].lower() not in {o["who"].lower() for o in out}:
             out.append({"who": p["who"], "gender": p["gender"], "name": n})
     if out and (m := re.search(r"\b(?:(she|her|herself)|he|his|him|himself)\b", text, re.I)):
         out[0]["gender"] = "she" if m[1] else "he"  # the first pronoun nearly always means the main person
-    return out
+    return out[:5]
 
 
 def person(role: list[str], name: str = "", gender: str = "") -> dict:
     """The form for one character. The part comes first and the name last, so the model decides who this is before naming them."""
     from .lore import AGE, HAIR, MARK, TOP
-    return _obj(role={"enum": role}, job=_text(4, 45), name={"enum": [name]} if name else _text(2, 14), gender={"enum": [gender] if gender else ["he", "she"]}, trait={"enum": TRAITS}, wants=_text(8, 70), talks={"enum": TALKS},
+    return _obj(role={"enum": role}, job=_text(4, 45), gender={"enum": [gender] if gender else ["he", "she"]}, name={"enum": [name]} if name else _text(2, 14), trait={"enum": TRAITS}, wants=_text(8, 70), talks={"enum": TALKS},
                 age={"enum": AGE}, hair={"enum": list(HAIR)}, mark={"enum": MARK}, top={"enum": list(TOP)}, wears=_text(4, 60))
 
 

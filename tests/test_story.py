@@ -29,7 +29,13 @@ def person(name, gender, role):
 BIBLE = dict(title="Leaf", today="yes", world="A tired office", genre="comedy", logline="Two rivals hide one plant.", questions=["Who sent the plant?", "Why does the boss hate plants?"],
              cast=[person("Asha", "she", "protagonist"), person("Ravi", "he", "antagonist"), person("Mr. Bose", "he", "ally")])
 
-WHO = {"people": [dict(who="A clerk", gender="she", name="")]}
+
+
+def who(others=(), **names):
+    return dict(names={n: {"is": k, "who": n, "gender": g} for n, (k, g) in names.items()}, others=[dict(who=w, gender=g, name=n) for w, g, n in others])
+
+
+WHO = who([("A clerk", "she", "")])
 
 
 @pytest.fixture
@@ -141,17 +147,17 @@ def test_invented_people_do_not_share_a_face_mark(lore):
 
 
 def test_the_users_own_people_are_used(tmp_path):
-    f = Fake({"people": [*[dict(who=w, gender="he", name=n) for w, n in (("A cook", "José"), ("A judge", "Invented"), ("His cat", "मिनी"), ("A friend", "Lee"))]]},
-             {**BIBLE, "cast": [person(n, "he", r) for n, r in (("José", "protagonist"), ("Sam", "antagonist"), ("मिनी", "ally"), ("Lee", "ally"))]})
+    f = Fake(who([("A judge", "he", "Invented"), ("His cat", "he", "मिनी")], José=("character", "he"), Lee=("character", "he")),
+             {**BIBLE, "cast": [person(n, "he", r) for n, r in (("José", "protagonist"), ("Lee", "ally"), ("Sam", "antagonist"), ("मिनी", "ally"))]})
     l = Lore(Blackboard(tmp_path / "b.db"))
     l.ensure_bible(f, "José cooks for a judge with मिनी and Lee")
-    assert [c.name for c in l.characters().values()] == ["José", "Sam", "मिनी", "Lee"] and "person_c" in l.characters()
+    assert [c.name for c in l.characters().values()] == ["José", "Lee", "Sam", "मिनी"] and "person_d" in l.characters()
     assert "Invented" not in f.asked[1]  # a name the user never wrote
 
 
 def test_somebody_new_can_join_later(lore):
     assert lore.join(Fake(), 2, "Asha hides the plant from Ravi") == []  # nobody new, so the model is not asked
-    f = Fake({"people": [dict(who="A gardener", gender="he", name="Tomas the gardener"), dict(who="A clerk", gender="she", name="Asha")]}, person("Tomas", "he", "ally"))
+    f = Fake(who(Tomas=("character", "he"), Asha=("character", "she")), person("Tomas", "he", "ally"))
     assert lore.join(f, 2, "Tomas the gardener catches Asha") == ["Tomas"]
     assert set(lore.characters()) == {"asha", "ravi", "bose", "tomas"} and any("Tomas" in c for c in lore.brief(2, "x")["cast"])
 
@@ -181,6 +187,6 @@ def test_a_clip_does_not_stay_in_one_set_or_all_red(lore):
 
 
 def test_people_and_places_follow_the_users_words():
-    got = lambda text, *p: [(x["name"], x["gender"]) for x in people(Fake(dict(people=[dict(who=n, name=n, gender=g) for n, g in p])), text)]
-    assert got("A keeper hears her husband, and a critic laughs", ("", "he"), ("critic", "he")) == [("", "she"), ("", "he")]
+    got = people(Fake(who([("a critic", "he", "critic"), ("Oskar, a chef", "he", "")], Mei=("character", "he"), Oskar=("character", "he"), Norway=("place", "he"))), "Mei hides her pan from Oskar in Norway, and a critic laughs")
+    assert [(x["name"], x["gender"]) for x in got] == [("Mei", "she"), ("Oskar", "he"), ("", "he")]
     assert stage("The rooftop of the flower shop", "alley") == "rooftop" and stage("Mei's table", "alley") == "alley"
