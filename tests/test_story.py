@@ -4,7 +4,7 @@ from swarm import ROOT
 from swarm.blackboard import Blackboard
 from swarm.lore import Lore
 from swarm.schemas import Fact, StoryStateHandoff
-from swarm.storyboard import Writer, beats_schema, extract, gbnf, shown, tell, write_segment
+from swarm.storyboard import Writer, beats_schema, extract, finish_panel, gbnf, shown, tell, write_segment
 
 QUIET = {"facts": [], "answered": [], "question": ""}
 
@@ -26,8 +26,8 @@ def person(name, gender, role):
     return dict(name=name, gender=gender, role=role, job="Clerk", trait="Careful", wants="To keep the plant", talks="Short and dry", hair="black", top="green", wears="Work overalls", age="middle-aged", mark="round glasses")
 
 
-BIBLE = dict(title="Leaf", genre="comedy", logline="Two rivals hide one plant.", questions=["Who sent the plant?", "Why does the boss hate plants?"],
-             cast=[person("Asha", "she", "protagonist"), person("Asha Two", "she", "ally"), person("Ravi", "he", "antagonist"), person("Mr. Bose", "he", "ally")])
+BIBLE = dict(title="Leaf", world="A tired office", genre="comedy", logline="Two rivals hide one plant.", questions=["Who sent the plant?", "Why does the boss hate plants?"],
+             cast=[person("Asha", "she", "protagonist"), person("Ravi", "he", "antagonist"), person("Mr. Bose", "he", "ally")])
 
 
 @pytest.fixture
@@ -39,11 +39,17 @@ def lore(tmp_path):
 
 def test_any_story_gets_its_own_cast(lore):
     c = lore.characters()
-    assert set(c) == {"asha", "ravi", "bose"}  # two people cannot share one id
+    assert set(c) == {"asha", "ravi", "bose"}
     assert len({x.voice for x in c.values()}) == 3 and len({x.model for x in c.values()}) == 3
     assert all((ROOT / f"renderer/models/{x.model}.vrm").is_file() and re.fullmatch("#[0-9a-f]{6}", x.tint["hair"]) for x in c.values())
     assert lore.about()["title"] == "Leaf" and len(lore.open_threads()) == 2
     lore.ensure_bible(Fake(), "something else")  # a second clip never asks again
+
+
+def test_a_repeated_name_is_changed_not_dropped(tmp_path):
+    l = Lore(Blackboard(tmp_path / "b.db"))
+    l.ensure_bible(Fake({**BIBLE, "cast": [person("Asha", "she", "protagonist"), person("Asha Two", "she", "ally"), person("Ravi", "he", "antagonist")]}), "x")
+    assert set(l.characters()) == {"asha", "mira", "ravi"} and l.characters()["mira"].name == "Mira"
 
 
 def test_no_model_uses_the_sample_series(tmp_path):
@@ -119,3 +125,23 @@ def test_painter_is_told_who_was_invented_and_where():
     p = PanelBlueprint(index=0, seconds=2, framing="close", location="alley", cast=[CastMember(id="mora", emotion="angry")])
     t = Painted.words(None, p, {"mora": N(look=look, outfit="a patched sailor coat")}, "a floating harbour city")
     assert "an old woman with silver hair and an eye patch, a patched sailor coat" in t and "alley in a floating harbour city" in t
+
+
+def test_a_narrated_line_keeps_only_the_speech():
+    raw = dict(action="x", framing="close", angle="eye", location="street", mood="night", speaker="leo", sfx="none", cast=[dict(id="leo", pose="stand", emotion="calm")], line="Leo grabbed Sarah's arm and whispered, 'Get a hold of yourself,'.")
+    assert finish_panel(raw, 0, 1, {"leo"}, None).line == "Get a hold of yourself."
+
+
+def test_invented_people_do_not_share_a_face_mark(tmp_path):
+    from swarm.lore import different
+    got = different([dict(mark="freckles"), dict(mark="freckles"), dict(mark="none"), dict(mark="freckles")])
+    marks = [c["mark"] for c in got]
+    assert marks[0] == "freckles" and marks[2] == "none" and len(set(marks)) == 4
+    assert "\\U0010FFFF" in gbnf(beats_schema(1))  # English letters only
+
+
+def test_cut_text_ends_at_a_whole_part():
+    from swarm.lore import whole
+    assert whole("A grey coat, long boots, a hat with a br", 40) == "A grey coat, long boots"
+    assert whole("one very long phrase without any commas he", 42) == "one very long phrase without any commas"
+    assert whole("a red scarf.", 60) == "a red scarf"

@@ -66,5 +66,14 @@ Characters are 3D models, posed and lit by code, then turned into ink, flat shad
 ## Why a small model is enough
 Code decides the shot rhythm, camera and timing. The model only fills a strict form: who acts, how they feel, what they say. A grammar makes any other output impossible. The writer reads a fixed-size packet, so clip 300 costs the same as clip 5.
 
+## Does the memory work?
+`tests/memory_bench.py` writes 20 clips with planted traps (a death, a lost key, a secret) and counts contradictions, with the same small model. Three runs each:
+
+| | Bear | Rolling summary |
+|---|---|---|
+| Contradictions | 2, 0, 3 | 17, 13, 13 |
+
+It still used the lost key three times and forgot the secret in two of three runs. It costs about 17% more prompt tokens.
+
 ## Long episodes
 The picture is copied, never re-encoded, so transitions are short fades built into the panels. Sound is joined from lossless files and encoded once, which stops it drifting.

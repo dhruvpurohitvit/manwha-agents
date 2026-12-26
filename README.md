@@ -21,7 +21,7 @@ The first setup downloads about 2 GB. `bear` opens the studio in your browser.
 ```bash
 bear setup --paint
 ```
-After that, new series are painted automatically. Add `--art toon3d` for the faster 3D look.
+After that, new series are painted automatically. The look is set in `config/style_presets.yaml`: `gritty` or `clean`. Add `--art toon3d` for the faster 3D look.
 
 ## Use it from the terminal
 ```bash
@@ -40,7 +40,7 @@ Clone only your own voice, or one you have permission to use. Voices stay on you
 Seven small workers share one SQLite board. See [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Honest limits
-- Five character models and seven places so far. Without the painter, the look is stylised 3D.
+- Every new story gets its own three people, clothes, voices and world, built on five 3D bodies and seven places. The painter changes how they look; the body shapes repeat. New people cannot join a series later yet.
 - The painter has been tested on a processor only. Speed and memory on real graphics cards are not measured yet.
 - Dialogue comes from a small 2B model: coherent, sometimes plain.
 - Voice cloning is English only.

@@ -202,6 +202,9 @@ def flatten(layers: dict, *names: str) -> np.ndarray:
     return im.round().astype(np.uint8)
 
 
+PEOPLE = ["There are no people in it.", "There is exactly one person in it, no other head or face.", "There are exactly two people in it, no other head or face."]
+
+
 class Painted:
     """Toon3D decides who, where and which camera; a small local image model only repaints that picture.
     The figure's outline is already known, so the painted panel still splits into layers that can move."""
@@ -214,10 +217,10 @@ class Painted:
     def words(self, p: PanelBlueprint, sheets: dict, world: str = "") -> str:
         st = style()
         who = " and ".join(", ".join(x for x in (getattr(sheets.get(c.id), "look", ""), getattr(sheets.get(c.id), "outfit", ""), st["feel"].get(c.emotion, c.emotion)) if x) for c in p.cast)
-        return (f"Repaint this image as a finished panel of a Korean action manhwa. {'It shows ' + who + '. ' if who else ''}"
+        return (f"Repaint this image as a finished panel of a Korean action manhwa. {'It shows ' + who + '. ' if who else ''}{PEOPLE[len(p.cast)]} "
                 "Keep the exact pose, camera angle, hairstyle, hair colour and composition; paint the clothes as described. "
                 f"{'The place is a ' + p.location + ' in ' + world + ', painted to fit that world. ' if world else ''}"
-                f"{st['look']} Lighting: {st['light'].get(p.mood, p.mood)}. {st['avoid']}")
+                f"{st['face'] + ' ' if p.framing in ('close', 'medium') and p.cast else ''}{st['look']} Lighting: {st['light'].get(p.mood, p.mood)}. {st['avoid']}")
 
     def draw(self, p: PanelBlueprint, w: int, h: int, out: Path, sheets: dict | None = None, world: str = "") -> dict:
         art = self.toon.draw(p, w, h, out, sheets)

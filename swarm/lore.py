@@ -14,12 +14,31 @@ TOP = {"black": "#2b2c38", "grey": "#6a7080", "navy": "#33456f", "red": "#a33a3a
 VOICES = {("he", "protagonist"): "neutral_protagonist", ("he", "antagonist"): "gravelly_antagonist", ("he", "ally"): "energetic_sidekick", ("she", "protagonist"): "soft_female", ("she", "antagonist"): "soft_female", ("she", "ally"): "bright_female"}
 AGE = ["teenage", "young", "middle-aged", "old"]
 MARK = ["none", "a scar through one eyebrow", "round glasses", "freckles", "short beard", "an eye patch", "tired sunken eyes", "a small mole under one eye", "heavy eyebrows", "a crooked nose"]
+SPARE = {"he": ["Doyun", "Rowan", "Taeho", "Silas"], "she": ["Mira", "Sora", "Elin", "Yuna"]}
 SINGLE = {"status", "injury", "location"}  # one value at a time; the rest can add up
 GONE = ("dead", "missing")
 
 
 def words(t: str) -> set[str]:
     return {w for w in re.findall(r"[a-z]{3,}", t.lower())} - {"the", "and", "his", "her", "that", "was", "with", "from", "their", "for"}
+
+
+def different(cast: list[dict]) -> list[dict]:
+    """Nobody shares a face mark with someone else in the series."""
+    used = set()
+    for c in cast:
+        if c["mark"] in used:
+            c["mark"] = next(m for m in MARK if m not in used and m != "none")
+        used.add(c["mark"])
+    return cast
+
+
+def whole(t: str, limit: int) -> str:
+    """Text that hit its limit was cut anywhere, so go back to the last complete part."""
+    t = t.strip()
+    if len(t) >= limit - 1:
+        t = re.split(r"[,.;](?!.*[,.;])", t)[0] if re.search(r"[,.;]", t[12:]) else t.rsplit(" ", 1)[0]
+    return t.strip(" ,.;-")
 
 
 def describe(c: dict) -> str:
@@ -93,10 +112,13 @@ class Lore:
             return self.load_bible(ROOT / "config/series_bible.yaml")
         from .storyboard import invent
         raw, cast, free, voices = invent(writer, premise), [], sorted(p.stem for p in (ROOT / "renderer/models").glob("*.vrm")), set()
-        for c in raw["cast"]:
+        for c in different(raw["cast"]):
             cid = re.sub(r"[^a-z]", "", re.sub(r"^(mr|mrs|ms|dr|miss|sir|lady|lord|captain|professor)\b\.? *", "", c["name"].lower()).split(" ")[0])[:20]
-            if len(cid) < 2 or cid in {x["id"] for x in cast}:
-                continue
+            if len(cid) < 2 or cid in {x["id"] for x in cast}:  # a repeated name would confuse the story, so pick a free one
+                c["name"] = next(n for n in SPARE[c["gender"]] if n.lower() not in {x["id"] for x in cast})
+                cid = c["name"].lower()
+            wears = whole(c["wears"], 60)
+            worn = next((k for k in re.findall("[a-z]+", wears.lower()) if k in TOP), None)
             fits = [m for m in free if MODELS_3D.get(m, c["gender"]) == c["gender"]]
             pool = fits or [m for m in MODELS_3D if MODELS_3D[m] == c["gender"] and (ROOT / f"renderer/models/{m}.vrm").is_file()]
             model = pool[len(cast) % len(pool)]
@@ -106,10 +128,10 @@ class Lore:
             v = next((x for x in [v] + [x for (g, _), x in VOICES.items() if g == c["gender"]] if x not in voices), v)
             voices.add(v)
             cast.append(dict(id=cid, name=c["name"].strip(), gender=c["gender"], role=c["role"], traits=[c["job"].strip(), c["trait"].strip()], want=c["wants"].strip(), talks=c["talks"].strip(), voice=v, model=model,
-                             outfit=f"{c['wears'].strip()}, mostly {c['top']}", look=describe(c), tint={"hair": HAIR[c["hair"]], "top": TOP[c["top"]]} | ({"age": "teen"} if c["age"] == "teenage" else {})))
+                             outfit=wears if worn else f"{wears}, {c['top']}", look=describe(c), tint={"hair": HAIR[c["hair"]], "top": TOP[worn or c["top"]]} | ({"age": "teen"} if c["age"] == "teenage" else {})))
         if len(cast) < 2:
             raise ValueError("the invented cast was not usable")
-        self.save_bible({**raw, "characters": cast, "threads": raw["questions"]})
+        self.save_bible({**raw, "world": whole(raw["world"], 90), "characters": cast, "threads": raw["questions"]})
 
     def learn(self, segment: int, news: dict) -> list[str]:
         """Code decides what becomes true. A death counts from the next clip, because this one shows it."""

@@ -38,6 +38,7 @@ SHOTS = [  # the rhythm of a beat: framing, speaks?, people. Code owns this, so 
 
 
 TALKS = ["short and dry", "polite but sharp", "fast, jokes when scared", "warm and teasing", "cold and formal", "blunt and loud", "quiet, asks questions", "sarcastic"]
+TRAITS = ["stubborn", "cruel", "loyal", "proud", "gentle", "reckless", "patient", "bitter", "greedy", "curious", "haunted", "fearless", "cunning", "honest"]
 CLASH = {"action", "fantasy", "thriller", "horror"}  # other genres get a silent look instead of a punch
 
 
@@ -65,10 +66,12 @@ def tell(brief: dict) -> str:
 def invent(w: Writer, premise: str) -> dict:
     """A cast and an opening situation from one sentence."""
     from .lore import AGE, HAIR, MARK, TOP
-    who = lambda role: _obj(name={"type": "string", "minLength": 2, "maxLength": 14}, gender={"enum": ["he", "she"]}, role={"enum": [role]}, job=_text(4, 45), trait=_text(4, 24), wants=_text(8, 70), talks={"enum": TALKS}, hair={"enum": list(HAIR)}, top={"enum": list(TOP)}, wears=_text(4, 48), age={"enum": AGE}, mark={"enum": MARK})
+    # The part comes first and the name last, so the model decides who this person is before naming them.
+    who = lambda role: _obj(role={"enum": [role]}, job=_text(4, 45), name={"type": "string", "minLength": 2, "maxLength": 14}, gender={"enum": ["he", "she"]}, trait={"enum": TRAITS}, wants=_text(8, 70), talks={"enum": TALKS},
+                            age={"enum": AGE}, hair={"enum": list(HAIR)}, mark={"enum": MARK}, top={"enum": list(TOP)}, wears=_text(4, 60))
     return w.ask(f"IDEA: {premise[:600]}\n\nCreate the series for this idea. Use the people and names in the idea; invent only who is missing. Names are simple and fit the setting. "
-                 "job is who they are in this story and to each other. The antagonist is whoever stands in the way. What they want must clash. The two questions are mysteries the story must answer later. wears: clothes that fit the job and the world. mark: different for each person. world: where and when, as it looks, for example: a rainy fishing town in 1970s Korea.",
-                 _obj(title=_text(3, 30), genre=_enum(Genre), logline=_text(30, 160), world=_text(12, 70), cast={"type": "array", "each": [who("protagonist"), who("antagonist"), who("ally")]}, questions={"type": "array", "items": _text(15, 90), "minItems": 2, "maxItems": 2}), 7, 900)
+                 "job is who they are in this story and to each other. The protagonist is the hero of the idea. The antagonist is the villain: the person who did the harm or stands in the way. The ally helps the hero. What they want must clash. The two questions are mysteries the story must answer later. wears: clothes that fit the job and the world, in the colour of top. mark: different for each person. world: the place and time of the IDEA and how it looks, in a few words. age and gender: as the idea says. Everyone has a different name.",
+                 _obj(title=_text(3, 30), genre=_enum(Genre), logline=_text(30, 160), world=_text(12, 90), cast={"type": "array", "each": [who("protagonist"), who("antagonist"), who("ally")]}, questions={"type": "array", "items": _text(15, 90), "minItems": 2, "maxItems": 2}), 7, 900)
 
 
 def extract(w: Writer, lore, segment: int, panels: list[PanelBlueprint], hand: StoryStateHandoff, beats: list[str], request: str = "") -> dict:
@@ -126,7 +129,7 @@ def shot_schema(shots: list, ids: list[str], actions: bool) -> dict:
 
 def gbnf(schema: dict) -> str:
     """Grammar for the few schema shapes used here. Every token the model emits must fit it."""
-    rules = {"ch": r'[^"\\\x00-\x1F()*{}<>:/\[\]]'}  # no line breaks, brackets or stage directions
+    rules = {"ch": r'[^"\\\x00-\x1F()*{}<>:/\[\]\x7F-\U0010FFFF]'}  # no line breaks, brackets or stage directions
     q = lambda v: '"' + json.dumps(json.dumps(v))[1:-1] + '"'
 
     def go(s, name):
@@ -239,6 +242,8 @@ def finish_panel(raw: dict, i: int, seed: int, allowed: set[str], prev: PanelBlu
     if prev and framing == prev.framing == "clash":
         framing = "close"
     line, sp = re.sub(r"\s+", " ", raw["line"]).strip(' "'), raw["speaker"]
+    if m := re.search(r"\b(?:said|says|whisper\w*|ask(?:s|ed)|shout\w*),? '(.{4,}?)[,.]?'\W*$", line):
+        line = m[1]  # the model narrated the line: keep only the spoken words
     if len(line) >= LINE - 1:  # stopped by the length limit: keep the last whole sentence or clause
         cut = max(line.rfind(c) for c in ".!?") if any(c in line for c in ".!?") else line.rfind(",")
         line = line[:cut + 1] if cut > 8 else ""
