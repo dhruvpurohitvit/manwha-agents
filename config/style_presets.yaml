@@ -2,19 +2,20 @@
 use: gritty   # gritty or clean
 gritty:
   face: >-   # close and medium shots only: in a wide shot this makes the painter add a giant head
-    Hardened faces: gaunt cheeks, sharp heavy jaw, deep-set narrow eyes under a dark brow shadow, dark irises and pupils always clearly drawn,
-    tired eye bags, tense neck tendons, veins, sweat, scraped skin.
+    Finely drawn semi-realistic face by a master manhwa inker: tapered ink lines, heavy upper lash line and eyelid crease, brown irises drawn in rings
+    with a round black pupil and one small white catchlight, defined nose bridge, nostrils and philtrum, shaped lips, clear cheekbone and jaw planes,
+    hard-edged cel shadow under the brow, nose and chin, fine hatching along the shadow edge, loose hair strands over the forehead.
   look: >-
-    Raw, brutal action manhwa. Rough scratchy black ink lines, thick outlines, dense cross-hatching, large areas of solid black shadow,
-    messy hair in sharp strands, worn creased fabric. Muted dirty colours, one hard light, grimy worn surfaces.
-  avoid: No text, no letters, no speech bubbles, no smooth glossy skin, no neon glow, no cute or pretty faces, no plastic 3D look.
+    Hand-inked action manhwa page, dramatic and intense. Confident black ink lines from hairline thin to thick, spotted solid blacks, feathered cross-hatching,
+    hair in clumped sharp locks with rim light, heavy cloth folds, detailed textured background. Muted colours, one hard light.
+  avoid: No text, no letters, no speech bubbles, no blank white eyes, no smooth plastic skin, no 3D render, no video game look.
   light:
     day: harsh overcast daylight, hard black shadows
     dusk: dying orange light from one side, the rest in black shadow
     night: a single cold street lamp from one side, half the face in solid black shadow
-    menace: face almost entirely in black shadow, pinpoint glowing eyes, dark blood-red light
+    menace: low red light from one side, the other half of the face in solid black shadow
   feel:
-    calm: dead cold stare, mouth closed
+    calm: cold steady stare, mouth closed
     angry: furious, brows crushed down, teeth clenched
     smug: cruel crooked smirk
     shocked: eyes wide with shock, pupils small

@@ -225,6 +225,8 @@ class Painted:
             if fits := a is None or lines_up(im, a):
                 break
         big = cv2.resize(im, (W, H), interpolation=cv2.INTER_LANCZOS4)
+        for box in art["faces"] if fits and p.framing != "wide" else []:
+            big = self._detail(big, box, p.seed)
         new = {"bg": str(out / "paint_bg.png")}
         if "fx" in L:
             new["fx"] = L["fx"]
@@ -247,6 +249,24 @@ class Painted:
         if not fits and (MODELS / "depth/model_quantized.onnx").is_file():
             new = {"flat": new["bg"]}  # the animator finds the figure from depth instead
         return {**art, "layers": new, "backend": self.name, "whole": not fits, **({} if fits else {"faces": [], "impact": None})}
+
+    @staticmethod
+    def _detail(big: np.ndarray, box: list, seed: int) -> np.ndarray:
+        """Draw a face again on its own at a larger size, so eyes and lines are as sharp as in a close-up."""
+        H, W = big.shape[:2]
+        box = [box[0] * W, box[1] * H, box[2] * W, box[3] * H]
+        s = min(H, W, int(max(box[2] - box[0], box[3] - box[1]) * 1.7))
+        if s < 48:
+            return big
+        x, y = (int(np.clip((box[i] + box[i + 2]) / 2 - s / 2, 0, n - s)) for i, n in ((0, W), (1, H)))
+        crop = big[y:y + s, x:x + s]
+        im = PAINTER.edit(f"Redraw this same face with much finer ink detail. Same person, same expression, same hair, same angle, same position and size, same light and colours. {style()['face']} {style()['avoid']}", [cv2.resize(crop, (768, 768), interpolation=cv2.INTER_CUBIC)], seed)
+        im = cv2.resize(im, (s, s), interpolation=cv2.INTER_AREA if s < 768 else cv2.INTER_LANCZOS4)
+        r = np.hypot(*np.meshgrid(np.linspace(-1, 1, s), np.linspace(-1, 1, s)))
+        m = np.clip((.95 - r) / .25, 0, 1).astype(np.float32)[..., None]  # round soft edge, so no seam shows
+        out = big.copy()
+        out[y:y + s, x:x + s] = (crop * (1 - m) + im * m).round().astype(np.uint8)
+        return out
 
     @staticmethod
     def _face(big, cut, plain, other, say, seed, to, done) -> str | None:

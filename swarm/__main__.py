@@ -58,7 +58,8 @@ def setup(a) -> None:
         c = m["chatterbox"]
         for f in ["tokenizer.json"] + [f"onnx/{k}_{c['dtype']}.onnx{s}" for k in ("speech_encoder", "embed_tokens", "language_model", "conditional_decoder") for s in ("", "_data")]:
             fetch(hf(c["repo"], f), MODELS / "chatterbox" / f)
-    if a.paint:
+    paint = a.paint or p.gpu_slots > 0 and not a.light and sys.platform != "darwin"
+    if paint:
         c = m["painter"]
         for f in c["files"].values():
             fetch(hf(f["repo"], f["file"]), MODELS / "painter" / Path(f["file"]).name)
@@ -68,7 +69,7 @@ def setup(a) -> None:
         pack = MODELS / "packs" / name
         fetch(f"https://github.com/leejet/stable-diffusion.cpp/releases/download/{c['tag']}/{name}", pack)
         unpack(pack, MODELS / "painter/engine")
-    if a.depth or a.paint:
+    if a.depth or paint:
         fetch(hf(m["depth"]["repo"], m["depth"]["file"]), MODELS / "depth" / Path(m["depth"]["file"]).name)
 
 
@@ -104,7 +105,8 @@ def main() -> int:
     x = sub.add_parser("setup", help="download the free models once")
     x.add_argument("--clone", action="store_true")
     x.add_argument("--depth", action="store_true")
-    x.add_argument("--paint", action="store_true", help="painted manhwa art, 5.4 GB, needs a graphics card")
+    x.add_argument("--paint", action="store_true", help="painted manhwa art, 5.4 GB; on by default with a graphics card")
+    x.add_argument("--light", action="store_true", help="skip painted art, keep the simple 3D look")
     for n, h in (("make", "write, draw, voice and join new clips; run it again to continue the story"), ("resume", "carry on after a stop or a failure")):
         x = sub.add_parser(n, help=h)
         if n == "make":

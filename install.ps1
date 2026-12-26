@@ -29,5 +29,5 @@ Run 'Installing the drawing engine' { npm ci --prefix renderer --silent --no-aud
 $user = [Environment]::GetEnvironmentVariable('Path', 'User')
 if (($user -split ';') -notcontains $home_) { [Environment]::SetEnvironmentVariable('Path', "$user;$home_", 'User') }
 $env:Path += ";$home_"
-if (-not $env:BEAR_NO_MODELS) { Run 'Downloading the free models once (about 2 GB)' { & "$home_\bear.cmd" setup --clone } }
+if (-not $env:BEAR_NO_MODELS) { Run 'Downloading the free models once (about 2 GB, or 7.5 GB with a graphics card)' { & "$home_\bear.cmd" setup --clone } }
 Write-Host "`nReady. Type:  bear"
