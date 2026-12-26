@@ -102,7 +102,7 @@ class Swarm:
     def do_lore(self, t):
         if not self.lore.characters():  # first clip of a new series
             w = Writer(self.p.llm, self.p.ctx, self.p.gpu_slots > 0)
-            with self.gpu.use("board") if self.p.gpu_slots else contextlib.nullcontext():
+            with self.gpu.use("board", self.stop) if self.p.gpu_slots else contextlib.nullcontext():
                 self.lore.ensure_bible(w, t["payload"]["text"])
         self.lore.bring_back(t["segment"], t["payload"]["text"])
         return self.lore.brief(t["segment"], t["payload"]["text"]), []
