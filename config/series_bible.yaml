@@ -1,0 +1,14 @@
+title: Last Bell
+logline: A bullied student wakes up strong, but the night that changed him has been erased from everyone's memory.
+style: [sharp ink, two-tone shadow, rim light, limited palette]
+characters:
+  - {id: jin,  name: Jin,  role: protagonist, model: HairSample_Male,    voice: neutral_protagonist, outfit: charcoal hoodie, traits: [quiet, stubborn, protective]}
+  - {id: min,  name: Min,  role: antagonist,  model: Sakurada_Fumiriya,  voice: gravelly_antagonist, outfit: school vest and orange tie, traits: [proud, cruel, scared of losing face]}
+  - {id: hana, name: Hana, role: ally,        model: Sendagaya_Shino,    voice: soft_female, outfit: school uniform with blue bow, traits: [observant, honest]}
+locations: [rooftop, street]
+facts:
+  - {subject: jin,  predicate: knows,      object: "he was beaten on the rooftop three nights ago", since: 1}
+  - {subject: min,  predicate: believes,   object: "Jin should not be able to stand", since: 1}
+  - {subject: hana, predicate: remembers,  object: "the missing night that nobody else remembers", since: 1}
+threads:
+  - What happened on the rooftop three nights ago?

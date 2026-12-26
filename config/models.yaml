@@ -1,0 +1,11 @@
+# Downloaded once by `bear setup`. Licences as shown on each model page on 2026-12-26; recheck before selling.
+qwen3.5-0.8b:  {repo: unsloth/Qwen3.5-0.8B-GGUF, file: Qwen3.5-0.8B-Q4_K_M.gguf, mb: 508,  licence: Apache-2.0, use: story (CPU tier)}
+qwen3.5-2b:    {repo: unsloth/Qwen3.5-2B-GGUF,   file: Qwen3.5-2B-Q4_K_M.gguf,   mb: 1222, licence: Apache-2.0, use: story (GPU tiers)}
+llama:
+  tag: b13723
+  licence: MIT
+  use: runs the story model
+  files: {win: llama-b13723-bin-win-vulkan-x64.zip, linux: llama-b13723-bin-ubuntu-vulkan-x64.tar.gz, linux-cpu: llama-b13723-bin-ubuntu-x64.tar.gz, mac: llama-b13723-bin-macos-arm64.tar.gz}
+kokoro:        {url: "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/", files: [kokoro-v1.0.int8.onnx, voices-v1.0.bin], mb: 115, licence: Apache-2.0, use: built-in voices}
+chatterbox:    {repo: ResembleAI/chatterbox-turbo-ONNX, dtype: q4, mb: 700, licence: MIT, use: voice cloning (English), optional: true}
+depth:         {repo: onnx-community/depth-anything-v2-small, file: onnx/model_quantized.onnx, mb: 27, licence: Apache-2.0, use: depth for flat images, optional: true}

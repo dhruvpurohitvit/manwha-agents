@@ -1,0 +1,123 @@
+"""bear: the command line."""
+from __future__ import annotations
+import argparse, dataclasses, hashlib, json, shutil, sys, time
+from pathlib import Path
+import httpx, yaml
+from . import MODELS, ROOT
+from .hardware_profiler import probe
+
+
+def fetch(url: str, to: Path) -> None:
+    if to.is_file():
+        return
+    to.parent.mkdir(parents=True, exist_ok=True)
+    tmp = to.with_suffix(to.suffix + ".part")
+    with httpx.stream("GET", url, follow_redirects=True, timeout=60) as r, open(tmp, "wb") as f:
+        r.raise_for_status()
+        want, h = r.headers.get("content-length"), hashlib.sha256()
+        for b in r.iter_bytes(1 << 20):
+            f.write(b)
+            h.update(b)
+    if want and "content-encoding" not in r.headers and tmp.stat().st_size != int(want):
+        raise RuntimeError(f"incomplete download: {to.name}")
+    known = json.loads((ROOT / "config/checksums.json").read_text())
+    if known.get(to.relative_to(MODELS).as_posix()) != h.hexdigest():
+        tmp.unlink()
+        raise RuntimeError(f"{to.name} is not the file Bear was tested with; it was deleted")
+    tmp.replace(to)
+    print(f"  {to.name}  {to.stat().st_size / 2**20:.0f} MB")
+
+
+def setup(a) -> None:
+    m, p = yaml.safe_load((ROOT / "config/models.yaml").read_text()), probe()
+    hf = lambda r, f: f"https://huggingface.co/{r}/resolve/main/{f}"
+    q = m[p.llm]
+    fetch(hf(q["repo"], q["file"]), MODELS / q["file"])
+    for f in m["kokoro"]["files"]:
+        fetch(m["kokoro"]["url"] + f, MODELS / "kokoro" / f)
+    tag = m["llama"]["tag"]
+    name = m["llama"]["files"]["win" if sys.platform == "win32" else "mac" if sys.platform == "darwin" else "linux" if p.gpu_slots else "linux-cpu"]
+    pack = MODELS / "packs" / name
+    fetch(f"https://github.com/ggml-org/llama.cpp/releases/download/{tag}/{name}", pack)
+    if not (MODELS / "llama" / name).is_dir():
+        shutil.unpack_archive(pack, MODELS / "llama" / name, **({} if name.endswith(".zip") else {"filter": "data"}))
+    if a.clone:
+        c = m["chatterbox"]
+        for f in ["tokenizer.json"] + [f"onnx/{k}_{c['dtype']}.onnx{s}" for k in ("speech_encoder", "embed_tokens", "language_model", "conditional_decoder") for s in ("", "_data")]:
+            fetch(hf(c["repo"], f), MODELS / "chatterbox" / f)
+    if a.depth:
+        fetch(hf(m["depth"]["repo"], m["depth"]["file"]), MODELS / "depth" / Path(m["depth"]["file"]).name)
+
+
+def make(a) -> int:
+    from .swarm_runner import Swarm
+    d, clone = Path(a.project), dict(x.split("=", 1) for x in a.voice or [])
+    s = Swarm(d, probe(), tuple(map(int, a.size.split("x"))) if a.size else None, a.art, clone)
+    s.lore.load_bible(a.bible)
+    if a.cmd == "resume":
+        s.b.revive()
+    else:
+        last = s.b.con.execute("SELECT COALESCE(MAX(segment),0) FROM tasks").fetchone()[0]
+        for i in range(a.clips):
+            s.request(last + 1 + i, a.story, a.panels, a.seed)
+    t = time.time()
+    ok = s.run()
+    for x in s.b.dead():
+        print("failed:", x["key"], (x["error"] or "").strip().splitlines()[-1:])
+    if s.manifests():
+        e = s.episode(yaml.safe_load(open(a.bible, encoding="utf8"))["title"])
+        print(f"\n{e['file']}  {e['seconds']:.1f}s of video, made in {time.time() - t:.0f}s")
+    return 0 if ok else 1
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser("bear")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    x = sub.add_parser("studio", help="open the studio in your browser (default)")
+    x.add_argument("--port", type=int, default=8787)
+    x.add_argument("--no-browser", action="store_true")
+    sub.add_parser("doctor", help="show what this computer can do")
+    x = sub.add_parser("setup", help="download the free models once")
+    x.add_argument("--clone", action="store_true")
+    x.add_argument("--depth", action="store_true")
+    for n, h in (("make", "write, draw, voice and join new clips; run it again to continue the story"), ("resume", "carry on after a stop or a failure")):
+        x = sub.add_parser(n, help=h)
+        if n == "make":
+            x.add_argument("story")
+        x.add_argument("--clips", type=int, default=1)
+        x.add_argument("--panels", type=int, default=24)
+        x.add_argument("--project", default="projects/default")
+        x.add_argument("--bible", default=str(ROOT / "config/series_bible.yaml"))
+        x.add_argument("--size", help="for example 720x1280 for vertical")
+        x.add_argument("--art", choices=["toon3d", "comfyui"])
+        x.add_argument("--voice", action="append", metavar="ROLE=VOICE", help="use a saved clone, e.g. jin=me or *=me")
+        x.add_argument("--seed", type=int, default=1)
+    x = sub.add_parser("clone", help="save a voice you have permission to use")
+    x.add_argument("id")
+    x.add_argument("wav")
+    x.add_argument("--speaker", required=True, help="whose voice this is")
+    x.add_argument("--i-have-permission", action="store_true", required=True, help="this is my voice, or this person agreed")
+    a = ap.parse_args(sys.argv[1:] or ["studio"])
+    if a.cmd == "doctor":
+        p = dataclasses.asdict(probe())
+        print(json.dumps(p | {"ffmpeg": bool(shutil.which("ffmpeg")), "node": bool(shutil.which("node"))}, indent=1, default=str))
+    elif a.cmd == "studio":
+        import threading, uvicorn, webbrowser
+        from .api import build
+        url = f"http://127.0.0.1:{a.port}"
+        if not a.no_browser:
+            threading.Timer(1.5, webbrowser.open, (url,)).start()
+        print("Bear is at", url, "(Ctrl+C to stop)")
+        uvicorn.run(build(), host="127.0.0.1", port=a.port, log_level="warning")
+    elif a.cmd == "setup":
+        setup(a)
+    elif a.cmd == "clone":
+        from .voice_engine import Registry
+        print("saved:", Registry().enroll(a.id, a.wav, a.speaker, "permission confirmed on the command line").id)
+    else:
+        return make(a)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

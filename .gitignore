@@ -1,0 +1,11 @@
+node_modules/
+.venv/
+__pycache__/
+.pytest_cache/
+models/
+!renderer/models/
+projects/
+voices/
+renderer/out/
+*.log
+*.db*

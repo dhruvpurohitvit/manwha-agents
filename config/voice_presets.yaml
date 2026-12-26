@@ -1,0 +1,9 @@
+# pitch and formant are ratios applied to the source voice. base is a built-in voice used when no clone is assigned.
+neutral_protagonist: {base: am_michael, pitch: 1.00, formant: 1.00, speed: 1.00}
+gravelly_antagonist: {base: am_onyx,    pitch: 0.86, formant: 0.92, speed: 0.93}
+soft_female:         {base: af_heart,   pitch: 1.00, formant: 1.00, speed: 0.97}
+bright_female:       {base: af_bella,   pitch: 1.08, formant: 1.04, speed: 1.06}
+energetic_sidekick:  {base: am_puck,    pitch: 1.10, formant: 1.05, speed: 1.12}
+narrator:            {base: bm_george,  pitch: 0.97, formant: 0.98, speed: 0.95}
+# When one cloned voice plays several roles, it is moved towards these pitches (Hz). "own" leaves it natural.
+clone_pitch: {neutral_protagonist: own, gravelly_antagonist: 95, soft_female: 205, bright_female: 235, energetic_sidekick: 150, narrator: own}

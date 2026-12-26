@@ -1,0 +1,49 @@
+<!doctype html><html lang="en"><head><meta charset="utf8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bear</title>
+<style>
+:root{--ink:#141019;--paper:#fffdf8;--hot:#ff5a1f;--dusk:#3b2360;--mute:#665d73;--line:#d9d2c6}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 system-ui,"Segoe UI",sans-serif}
+header{background:var(--dusk);color:#fff;padding:26px clamp(16px,4vw,56px) 60px;clip-path:polygon(0 0,100% 0,100% 82%,0 100%)}
+h1{font:italic 900 44px/1 Impact,"Arial Narrow",sans-serif;margin:0;letter-spacing:.5px}header p{margin:8px 0 0;color:#ddd0f0}
+main{display:grid;grid-template-columns:minmax(300px,400px) 1fr;gap:36px;padding:0 clamp(16px,4vw,56px) 60px;align-items:start}
+@media(max-width:860px){main{grid-template-columns:1fr}}
+h2{font-size:15px;margin:28px 0 10px}label{display:block;margin:12px 0 4px;font-weight:600}
+textarea,input[type=text],input[type=number],select,input[type=file]{width:100%;font:inherit;color:inherit;padding:10px;border:2px solid var(--ink);background:#fff;border-radius:3px}
+textarea{min-height:110px;resize:vertical}.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+button{font:inherit;font-weight:700;padding:11px 18px;border:2px solid var(--ink);background:#fff;color:var(--ink);border-radius:3px;cursor:pointer}
+button.go{background:var(--hot);color:#1a0800}button:disabled{opacity:.45;cursor:default}button:focus-visible,textarea:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #2a6df4;outline-offset:2px}
+.act{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}video,.strip img{display:block;max-width:100%;border:3px solid var(--ink);background:#000}video{width:100%;max-height:76vh}
+.role{display:grid;grid-template-columns:120px 1fr 56px;gap:10px;align-items:center;font-size:14px;margin:5px 0}.bar{height:12px;border:2px solid var(--ink);background:#fff}.bar i{display:block;height:100%;background:var(--dusk);transition:width .3s}
+.role span:last-child{text-align:right;font-variant-numeric:tabular-nums}.msg{min-height:1.5em;color:var(--mute)}.bad{color:#b3210b;font-weight:600}
+.empty{border:3px dashed var(--line);padding:48px 24px;color:var(--mute);text-align:center}ul{padding-left:18px;margin:6px 0}li{margin:3px 0}details{border-top:1px solid var(--line);padding:12px 0}summary{cursor:pointer;font-weight:600}.strip{margin-top:12px;max-width:620px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<header><h1>BEAR</h1><p id="pc">Checking this computer</p></header>
+<main><section>
+<form id="f"><label for="story">What happens next?</label><textarea id="story" required minlength="3" maxlength="600" placeholder="Jin returns to the rooftop to face Min about the night everyone forgot"></textarea>
+<div class="row"><div><label for="clips">Clips</label><input id="clips" type="number" min="1" max="60" value="1"></div><div><label for="panels">Panels per clip</label><input id="panels" type="number" min="3" max="30" value="12"></div></div>
+<div class="row"><div><label for="shape">Shape</label><select id="shape"><option value="0">Wide 16:9</option><option value="1">Phone 9:16</option></select></div><div><label for="voice">Voices</label><select id="voice"><option value="">Built-in cast</option></select></div></div>
+<div class="act"><button class="go" id="go">Make it</button><button type="button" id="stop" disabled>Pause</button><button type="button" id="resume">Resume</button></div></form>
+<p class="msg" id="msg" role="status"></p><div id="roles"></div>
+<details><summary>Add a voice</summary><form id="v"><p>Record 5 to 30 seconds of your own voice, or of someone who agreed. It stays on this computer.</p>
+<label for="vid">Short name</label><input id="vid" type="text" pattern="[a-z][a-z0-9_]{0,23}" required placeholder="me"><label for="who">Whose voice is it?</label><input id="who" type="text" required><label for="wav">WAV file</label><input id="wav" type="file" accept=".wav,.flac,.ogg" required>
+<label><input id="ok" type="checkbox" required> This is my voice, or this person gave me permission</label><div class="act"><button>Save voice</button></div><p class="msg" id="vmsg" role="status"></p></form></details>
+<details><summary>What Bear remembers</summary><div id="mem"></div></details>
+</section><section id="stage"><div class="empty">Your episode will appear here. Write one sentence and press Make it.</div></section></main>
+<script>
+const $=i=>document.getElementById(i),P='my-series';let seen='';
+const send=(u,b)=>fetch(u,{method:'POST',headers:{'x-bear':'1',...(b instanceof FormData?{}:{'content-type':'application/json'})},body:b instanceof FormData?b:JSON.stringify(b||{})}).then(async r=>{if(!r.ok){const d=(await r.json()).detail;throw Error(Array.isArray(d)?d[0].msg:d)}});
+const list=a=>{const u=document.createElement('ul');a.forEach(t=>{const l=document.createElement('li');l.textContent=t;u.append(l)});return u},h=t=>{const e=document.createElement('h2');e.textContent=t;return e};
+const say=(t,bad)=>{$('msg').textContent=t;$('msg').className='msg'+(bad?' bad':'')};
+$('f').onsubmit=e=>{e.preventDefault();send(`/api/${P}/make`,{story:$('story').value,clips:+$('clips').value,panels:+$('panels').value,vertical:$('shape').value==='1',voice:$('voice').value}).then(tick).catch(x=>say(x.message,1))};
+$('stop').onclick=()=>send('/api/stop').then(()=>say('Pausing after the current steps'));$('resume').onclick=()=>send(`/api/${P}/resume`).then(tick).catch(x=>say(x.message,1));
+$('v').onsubmit=e=>{e.preventDefault();const d=new FormData;d.append('id',$('vid').value);d.append('speaker',$('who').value);d.append('consent',$('ok').checked);d.append('wav',$('wav').files[0]);send('/api/voices',d).then(()=>{$('vmsg').textContent='Saved. Choose it under Voices.';tick()}).catch(x=>$('vmsg').textContent=x.message)};
+async function tick(){let s;try{s=await(await fetch('/api/status?name='+P)).json()}catch{return say('Bear is not running. Start it again from the terminal.',1)}
+$('pc').textContent=(s.gpu==='none'?'Running on the processor':s.gpu)+', '+s.tier;$('go').disabled=s.busy;$('stop').disabled=!s.busy;$('resume').disabled=s.busy;
+if(s.error)say(s.error,1);else if(s.failed.length&&!s.busy)say(s.failed.length+' step(s) failed. Press Resume to try again.',1);else say(s.busy?(s.log.at(-1)||'Starting'):s.clips.length?'Ready. Write what happens next to continue.':'');
+$('roles').replaceChildren(...Object.entries(s.roles).map(([k,v])=>{const n=Object.values(v).reduce((a,b)=>a+b,0),d=v.done||0,e=document.createElement('div');e.className='role';e.innerHTML='<span></span><div class="bar"><i></i></div><span></span>';e.children[0].textContent=k;e.querySelector('i').style.width=100*d/n+'%';e.children[2].textContent=d+'/'+n;return e}));
+const o=$('voice').value;$('voice').replaceChildren(new Option('Built-in cast',''),...s.voices.map(v=>new Option(v+' plays everyone',v)));$('voice').value=o;
+$('mem').replaceChildren(h('Facts'),list(s.facts),h('Open questions'),list(s.threads));
+const key=s.episode+'|'+s.clips.length;if(s.clips.length&&key!==seen){seen=key;const v=document.createElement('video');v.controls=true;v.src=s.episode?`/media/${P}/episode.mp4?${s.episode}`:`/media/${P}/s0001-clip.mp4`;
+$('stage').replaceChildren(v,...s.clips.map((c,i)=>{const d=document.createElement('details'),m=document.createElement('summary'),p=document.createElement('p'),w=document.createElement('div'),g=new Image;m.textContent='Part '+(i+1)+' as a webtoon';p.textContent=c.summary;g.loading='lazy';g.alt='Webtoon strip of part '+(i+1);g.src=`/media/${P}/${c.id}-strip.jpg`;w.className='strip';w.append(g);d.append(m,p,w);d.open=i===s.clips.length-1;return d}))}}
+tick();setInterval(tick,1500);
+</script></body></html>
