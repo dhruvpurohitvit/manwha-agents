@@ -61,7 +61,7 @@ Text never goes through the image model: bubbles and sound words are drawn after
 On one card only one stage is loaded at a time. The painter keeps its weights in normal memory (`--offload-to-cpu`) and moves each part to the card when needed, so the largest single part is 2.6 GB plus working space. That is the plan for 6 and 8 GB cards; **it has not been measured on a real card yet**. Set `BEAR_VRAM=5` to cap it.
 
 ## Why the faces never change
-Characters are 3D models, posed and lit by code, then turned into ink, flat shadow and rim light. When the painter is used, it repaints that same model, so pose, hair and clothes stay put; small face details can still vary. `--art comfyui` sends panels to a ComfyUI you already run.
+Characters are 3D models, posed and lit by code, then turned into ink, flat shadow and rim light. When the painter is used, it repaints that same model, so pose, hair and clothes stay put; small face details can still vary.
 
 ## Why a small model is enough
 Code decides the shot rhythm, camera and timing. The model only fills a strict form: who acts, how they feel, what they say. A grammar makes any other output impossible. The writer reads a fixed-size packet, so clip 300 costs the same as clip 5.

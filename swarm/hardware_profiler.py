@@ -24,7 +24,6 @@ class Profile:
     width: int
     height: int
     fps: int
-    hero_i2v: bool
     multiplex: bool
 
 

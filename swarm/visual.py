@@ -1,6 +1,6 @@
 """Drawing engines behind one interface: a panel blueprint in, picture layers out."""
 from __future__ import annotations
-import atexit, base64, contextlib, copy, json, os, re, socket, subprocess, threading, time
+import atexit, base64, json, os, re, socket, subprocess, threading, time
 from pathlib import Path
 import cv2, httpx, numpy as np, yaml
 from . import MODELS, ROOT, read_image, write_image
@@ -54,47 +54,6 @@ class Toon3D:
                 self.p.wait(5)
             except subprocess.TimeoutExpired:
                 self.p.kill()
-
-
-LOOK = "original korean webtoon illustration, sharp ink linework, dramatic rim lighting, two-tone shadow, emissive glow, cinematic composition"
-AVOID = "text, speech bubble, watermark, signature, extra fingers, bad hands, blurry, lowres"
-
-
-class ComfyUI:
-    """Optional. Sends workflows/comfy_panel_sdxl.json to a ComfyUI already running on this computer."""
-    name, gpu = "comfyui", True
-
-    def __init__(self, url: str = "http://127.0.0.1:8188"):
-        self.url, self.flow = url, json.loads((ROOT / "workflows/comfy_panel_sdxl.json").read_text())
-
-    def draw(self, p: PanelBlueprint, w: int, h: int, out: Path, sheets: dict | None = None, world: str = "") -> dict:
-        g = copy.deepcopy(self.flow)
-        who = "; ".join(f"{(sheets or {})[c.id].name if sheets and c.id in sheets else c.id}, {(sheets or {})[c.id].outfit if sheets and c.id in sheets else ''}, {c.emotion}, {c.pose}" for c in p.cast)
-        g["6"]["inputs"]["text"] = f"{LOOK}, {p.framing} shot, {p.angle} angle, {p.location}, {p.mood} light, {who}, {p.action}"
-        g["7"]["inputs"]["text"] = AVOID
-        k = (1024 * 1024 / (w * h)) ** .5
-        g["5"]["inputs"].update(width=round(w * k / 64) * 64, height=round(h * k / 64) * 64)
-        g["3"]["inputs"]["seed"] = p.seed
-        with httpx.Client(base_url=self.url, timeout=60, trust_env=False) as c:
-            r = c.post("/prompt", json={"prompt": g})
-            if r.is_error:
-                raise RuntimeError(f"ComfyUI refused the panel: {r.text[:400]}")
-            pid, end = r.json()["prompt_id"], time.time() + 900
-            while not (hist := c.get(f"/history/{pid}").json().get(pid)):
-                if time.time() > end:
-                    raise TimeoutError("ComfyUI took over 15 minutes")
-                time.sleep(.5)
-            img = next((i for o in hist.get("outputs", {}).values() for i in o.get("images", [])), None)
-            if not img:
-                raise RuntimeError(f"ComfyUI made no picture: {json.dumps(hist.get('status', {}))[:400]}")
-            out.mkdir(parents=True, exist_ok=True)
-            (out / "flat.png").write_bytes(c.get("/view", params=img).content)
-        return {"layers": {"flat": str(out / "flat.png")}, "backend": self.name, "faces": [], "impact": None}
-
-    def unload(self) -> None:
-        """Called only when another stage needs the card, so the image model is not reloaded for every panel."""
-        with contextlib.suppress(httpx.HTTPError):
-            httpx.post(self.url + "/free", json={"unload_models": True, "free_memory": True}, timeout=30, trust_env=False)
 
 
 class Painter:
@@ -321,4 +280,4 @@ def best(default: str, gpu: bool) -> str:
 
 
 def get(name: str, gpu: bool = False):
-    return {"toon3d": lambda: Toon3D(gpu), "painted": lambda: Painted(gpu), "comfyui": lambda: ComfyUI(os.getenv("COMFY_URL", "http://127.0.0.1:8188"))}[name]()
+    return {"toon3d": lambda: Toon3D(gpu), "painted": lambda: Painted(gpu)}[name]()

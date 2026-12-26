@@ -1,5 +1,5 @@
-# Boot-time tiers. VRAM figures are planning budgets, not measurements: run `bear bench` on your own machine.
-TIER_CPU:        {max_vram_gb: 3.5,  gpu_slots: 0, cpu_workers: 2, art_workers: 1, llm: qwen3.5-2b, ctx: 4096, visual: toon3d,  width: 1280, height: 720,  fps: 24, hero_i2v: false, multiplex: true}
-TIER_4_6GB:      {max_vram_gb: 7.0,  gpu_slots: 1, cpu_workers: 3, art_workers: 1, llm: qwen3.5-2b,   ctx: 4096, visual: toon3d,  width: 1280, height: 720,  fps: 24, hero_i2v: false, multiplex: true}
-TIER_8GB_OPT:    {max_vram_gb: 11.0, gpu_slots: 1, cpu_workers: 4, art_workers: 1, llm: qwen3.5-2b,   ctx: 8192, visual: toon3d,  width: 1920, height: 1080, fps: 24, hero_i2v: false, multiplex: true}
-TIER_12GB_PLUS:  {max_vram_gb: 9999, gpu_slots: 2, cpu_workers: 6, art_workers: 2, llm: qwen3.5-2b,   ctx: 8192, visual: toon3d,  width: 1920, height: 1080, fps: 30, hero_i2v: true,  multiplex: false}
+# Boot-time tiers. VRAM figures are planning budgets, not measurements: nothing here has been measured on a real card yet.
+TIER_CPU:        {max_vram_gb: 3.5,  gpu_slots: 0, cpu_workers: 2, art_workers: 1, llm: qwen3.5-2b, ctx: 4096, visual: toon3d,  width: 1280, height: 720,  fps: 24, multiplex: true}
+TIER_4_6GB:      {max_vram_gb: 7.0,  gpu_slots: 1, cpu_workers: 3, art_workers: 1, llm: qwen3.5-2b,   ctx: 4096, visual: toon3d,  width: 1280, height: 720,  fps: 24, multiplex: true}
+TIER_8GB_OPT:    {max_vram_gb: 11.0, gpu_slots: 1, cpu_workers: 4, art_workers: 1, llm: qwen3.5-2b,   ctx: 8192, visual: toon3d,  width: 1920, height: 1080, fps: 24, multiplex: true}
+TIER_12GB_PLUS:  {max_vram_gb: 9999, gpu_slots: 2, cpu_workers: 6, art_workers: 2, llm: qwen3.5-2b,   ctx: 8192, visual: toon3d,  width: 1920, height: 1080, fps: 30, multiplex: false}

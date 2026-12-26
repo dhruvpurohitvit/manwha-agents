@@ -27,6 +27,7 @@ After that, new series are painted automatically. The look is set in `config/sty
 ```bash
 bear make "Jin returns to the rooftop to face Min" --panels 24
 bear make "Hana shows them the notebook"      # continues the same series
+bear ideas "deep sea"                         # story ideas from real facts (goes online)
 bear resume                                   # carries on after a stop or crash
 bear clone me my_voice.wav --speaker "My name" --i-have-permission
 bear make "Jin tells the truth" --voice '*=me' # your voice plays every role

@@ -104,9 +104,11 @@ def main() -> int:
         x.add_argument("--project", default="projects/default")
         x.add_argument("--bible", help="your own cast file, or: default. Without it Bear invents a cast from your sentence")
         x.add_argument("--size", help="for example 720x1280 for vertical")
-        x.add_argument("--art", choices=["toon3d", "painted", "comfyui"])
+        x.add_argument("--art", choices=["toon3d", "painted"])
         x.add_argument("--voice", action="append", metavar="ROLE=VOICE", help="use a saved clone, e.g. jin=me or *=me")
         x.add_argument("--seed", type=int, default=1)
+    x = sub.add_parser("ideas", help="story ideas from what is new in the world (goes online)")
+    x.add_argument("topic", nargs="?", default="", help="for example: deep sea, chess, old trains")
     x = sub.add_parser("clone", help="save a voice you have permission to use")
     x.add_argument("id")
     x.add_argument("wav")
@@ -130,6 +132,16 @@ def main() -> int:
             threading.Timer(1.5, webbrowser.open, (url,)).start()
         print("Bear is at", url, "(Ctrl+C to stop)")
         uvicorn.run(build(), host="127.0.0.1", port=a.port, log_level="warning")
+    elif a.cmd == "ideas":
+        from .scout import ideas
+        from .storyboard import Writer
+        p = probe()
+        try:
+            for x in ideas(Writer(p.llm, p.ctx, p.gpu_slots > 0), a.topic):
+                print(f"\n{x['idea']}\n  from: {x['from']}")
+        except (RuntimeError, httpx.HTTPError) as e:
+            sys.exit(f"no ideas: {e}")
+        print('\nLike one?  bear make "paste it here" --project new-name')
     elif a.cmd == "setup":
         setup(a)
     elif a.cmd == "clone":

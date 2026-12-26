@@ -9,7 +9,6 @@ from swarm.critic import inspect
 from swarm.lettering import bubble, strip
 from swarm.parallax_animator import animate, split_flat
 from swarm.schemas import PanelBlueprint
-from swarm.visual import ComfyUI
 
 
 def P(i, **a):
@@ -41,7 +40,7 @@ def test_critic_finds_faults(tmp_path):
     sf.write(tmp_path / "a.wav", .3 * np.sin(np.arange(24000 * 3) * .06), 24000)
     cv2.imwrite(str(tmp_path / "ch.png"), np.zeros((90, 160, 4), np.uint8))
     p = P(0, line="Hi", cast=[{"id": "min"}], speaker="min")
-    r = inspect(p, {"layers": {"ch": str(tmp_path / "ch.png")}, "backend": "comfyui"}, {"video": str(v), "frames": 24, "luma": 0}, {"path": str(tmp_path / "a.wav")}, 24, {"min"})
+    r = inspect(p, {"layers": {"ch": str(tmp_path / "ch.png")}, "backend": "other"}, {"video": str(v), "frames": 24, "luma": 0}, {"path": str(tmp_path / "a.wav")}, 24, {"min"})
     t = " ".join(r["problems"])
     assert not r["ok"] and all(x in t for x in ("black", "missing", "longer", "continuity")) and r["identity"] == "not checked"
 
@@ -101,38 +100,6 @@ def test_flat_picture_gets_depth(tmp_path):
     assert l["bg"].shape == (360, 640, 4) and a[250, 320] > .9 and a[40, 40] < .1
     r = animate(P(0, line="Hello there"), {"layers": {"flat": str(tmp_path / "flåt.png")}}, tmp_path / "o.mp4", 480, 270, 12, 12)
     assert probe(r["video"])["frames"] == 12 and read_image(r["still"]).shape == (270, 480, 3)
-
-
-def test_comfyui_client(tmp_path, monkeypatch):
-    seen, png = {}, cv2.imencode(".png", np.zeros((8, 8, 3), np.uint8))[1].tobytes()
-
-    class H(BaseHTTPRequestHandler):
-        def log_message(self, *a): pass
-
-        def out(self, b):
-            self.send_response(200)
-            self.end_headers()
-            self.wfile.write(b)
-
-        def do_POST(self):
-            seen[self.path] = json.loads(self.rfile.read(int(self.headers["content-length"])))
-            self.out(b'{"prompt_id":"7"}')
-
-        def do_GET(self):
-            ok = seen["/prompt"]["prompt"]["3"]["inputs"]["seed"] == 1
-            self.out(png if self.path.startswith("/view") else json.dumps({"7": {"outputs": {"9": {"images": [{"filename": "a.png"}]}} if ok else {}, "status": {"messages": "out of memory"}}}).encode())
-    s = ThreadingHTTPServer(("127.0.0.1", 0), H)
-    threading.Thread(target=s.serve_forever, daemon=True).start()
-    monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:9")
-    c = ComfyUI(f"http://127.0.0.1:{s.server_port}")
-    r = c.draw(P(0, action="runs"), 1280, 720, tmp_path)
-    g = seen["/prompt"]["prompt"]
-    assert read_image(r["layers"]["flat"]).shape[0] == 8 and "runs" in g["6"]["inputs"]["text"] and g["5"]["inputs"]["width"] % 64 == 0
-    with pytest.raises(RuntimeError, match="out of memory"):
-        c.draw(P(0, seed=2), 1280, 720, tmp_path)
-    c.unload()
-    assert seen["/free"]["unload_models"]
-    s.shutdown()
 
 
 def test_long_strip_is_a_legal_jpeg(tmp_path):

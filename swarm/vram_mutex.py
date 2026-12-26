@@ -10,10 +10,6 @@ class Paused(RuntimeError):
 
 def release_memory() -> None:
     gc.collect()
-    torch = sys.modules.get("torch")  # only if some backend already loaded it
-    if torch is not None and torch.cuda.is_available():
-        torch.cuda.empty_cache()
-        torch.cuda.ipc_collect()
 
 
 def _same(pid: int, born: float) -> psutil.Process | None:
