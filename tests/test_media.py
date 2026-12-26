@@ -173,3 +173,12 @@ def test_a_painting_that_moved_the_figure_is_noticed():
     cv2.ellipse(good, (320, 200), (70, 120), 0, 0, 360, (20, 20, 20), 4)
     cv2.ellipse(moved, (250, 230), (120, 190), 0, 0, 360, (20, 20, 20), 4)
     assert lines_up(good, a) and not lines_up(moved, a)
+
+
+def test_a_bubble_and_its_tail_leave_the_speakers_face_free():
+    import numpy as np
+    from swarm.lettering import bubble
+    for face in ([.25, .3, .35, .48], [.45, .4, .5, .48], [.6, .25, .8, .6]):
+        im, info = bubble("Get a hold of yourself. We have to ask.", "jin", 640, 360, np.zeros((360, 640), np.float32), [face], 0, True, 1)
+        x0, y0, x1, y1 = (round(v * s) for v, s in zip(face, (640, 360) * 2))
+        assert info["inside"] and not (np.asarray(im)[y0:y1, x0:x1, 3] > 128).any()
