@@ -49,7 +49,7 @@ RUN = """import sys,dataclasses
 sys.path.insert(0,sys.argv[2])
 import swarm.swarm_runner as r, numpy as np
 from swarm.hardware_profiler import probe
-r.speak=lambda t,v,s=0:(.3*np.sin(np.arange(24000)*.06).astype('f4'),'test')
+r.speak=lambda *a:(.3*np.sin(np.arange(24000)*.06).astype('f4'),'test')
 p=dataclasses.replace(probe('TIER_CPU'),llm='none',fps=12)
 s=r.Swarm(sys.argv[1],p,(320,180),say=lambda x:print(x,flush=True))
 s.lore.load_bible(sys.argv[2]+'/config/series_bible.yaml')
