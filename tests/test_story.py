@@ -4,7 +4,7 @@ from swarm import ROOT
 from swarm.blackboard import Blackboard
 from swarm.lore import Lore
 from swarm.schemas import Fact, StoryStateHandoff
-from swarm.storyboard import Writer, beats_schema, extract, gbnf, shown, tell, write_segment
+from swarm.storyboard import Writer, beats_schema, extract, finish_panel, gbnf, shown, tell, write_segment
 
 QUIET = {"facts": [], "answered": [], "question": ""}
 
@@ -108,3 +108,8 @@ def test_dead_people_stay_out_and_comedy_has_no_punch(lore):
 def test_empty_lists_are_allowed_by_the_grammar():
     g = gbnf({"type": "array", "items": {"enum": [1, 2]}, "minItems": 0, "maxItems": 2})
     assert "root ::=" in g and ")? " in g and gbnf(beats_schema(1))
+
+
+def test_a_narrated_line_keeps_only_the_speech():
+    raw = dict(action="x", framing="close", angle="eye", location="street", mood="night", speaker="leo", sfx="none", cast=[dict(id="leo", pose="stand", emotion="calm")], line="Leo grabbed Sarah's arm and whispered, 'Get a hold of yourself,'.")
+    assert finish_panel(raw, 0, 1, {"leo"}, None).line == "Get a hold of yourself."

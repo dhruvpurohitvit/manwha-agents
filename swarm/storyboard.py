@@ -237,6 +237,8 @@ def finish_panel(raw: dict, i: int, seed: int, allowed: set[str], prev: PanelBlu
     if prev and framing == prev.framing == "clash":
         framing = "close"
     line, sp = re.sub(r"\s+", " ", raw["line"]).strip(' "'), raw["speaker"]
+    if m := re.search(r"\b(?:said|says|whisper\w*|ask(?:s|ed)|shout\w*),? '(.{4,}?)[,.]?'\W*$", line):
+        line = m[1]  # the model narrated the line: keep only the spoken words
     if len(line) >= LINE - 1:  # stopped by the length limit: keep the last whole sentence or clause
         cut = max(line.rfind(c) for c in ".!?") if any(c in line for c in ".!?") else line.rfind(",")
         line = line[:cut + 1] if cut > 8 else ""
