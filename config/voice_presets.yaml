@@ -5,5 +5,11 @@ soft_female:         {base: af_heart,   pitch: 1.00, formant: 1.00, speed: 0.97}
 bright_female:       {base: af_bella,   pitch: 1.08, formant: 1.04, speed: 1.06}
 energetic_sidekick:  {base: am_puck,    pitch: 1.10, formant: 1.05, speed: 1.12}
 narrator:            {base: bm_george,  pitch: 0.97, formant: 0.98, speed: 0.95}
+# Other languages: write the line in that language. The first letter of base sets the pronunciation.
+# Hindi is a trial: speech recognition followed it, with some wrong consonants. Let a Hindi speaker listen first.
+hindi_female:        {base: hf_alpha,   pitch: 1.00, formant: 1.00, speed: 0.95}
+hindi_male:          {base: hm_omega,   pitch: 1.00, formant: 1.00, speed: 0.95}
+spanish_female:      {base: ef_dora,    pitch: 1.00, formant: 1.00, speed: 1.00}
+french_female:       {base: ff_siwis,   pitch: 1.00, formant: 1.00, speed: 1.00}
 # When one cloned voice plays several roles, it is moved towards these pitches (Hz). "own" leaves it natural.
-clone_pitch: {neutral_protagonist: own, gravelly_antagonist: 95, soft_female: 205, bright_female: 235, energetic_sidekick: 150, narrator: own}
+clone_pitch: {neutral_protagonist: own, gravelly_antagonist: 78, soft_female: 205, bright_female: 235, energetic_sidekick: 150, narrator: own}

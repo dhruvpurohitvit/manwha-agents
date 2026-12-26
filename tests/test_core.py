@@ -41,7 +41,7 @@ def test_one_voice_plays_many_roles(tmp_path):
     v = r.enroll("me", str(tmp_path / "a.wav"), "synthetic", "test")
     assert abs(v.f0 - 120) < 3
     girl, villain, me = (r.resolve(p, "me") for p in ("soft_female", "gravelly_antagonist", "neutral_protagonist"))
-    assert girl.pitch > 1.6 and villain.pitch < .85 and me.pitch == 1
+    assert girl.pitch > 1.35 and villain.pitch < .85 and me.pitch == 1
     y = shift(x[:48000].astype("f4"), girl.pitch, girl.formant)
     assert len(y) == 48000 and abs(natural_pitch(y) - 120 * girl.pitch) < 6
 

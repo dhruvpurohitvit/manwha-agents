@@ -111,6 +111,12 @@ def main() -> int:
     x.add_argument("wav")
     x.add_argument("--speaker", required=True, help="whose voice this is")
     x.add_argument("--i-have-permission", action="store_true", required=True, help="this is my voice, or this person agreed")
+    x = sub.add_parser("say", help="Voice Lab: turn text into a sound file")
+    x.add_argument("text")
+    x.add_argument("--voice", default="narrator", help="a saved clone or a built-in voice")
+    x.add_argument("--as", dest="role", help="make a clone sound like a role, e.g. gravelly_antagonist")
+    x.add_argument("--feel", default="calm", help="angry, sad, happy, afraid, shocked, determined or smug")
+    x.add_argument("--out", default="voice.wav")
     a = ap.parse_args(sys.argv[1:] or ["studio"])
     if a.cmd == "doctor":
         p = dataclasses.asdict(probe())
@@ -128,6 +134,16 @@ def main() -> int:
     elif a.cmd == "clone":
         from .voice_engine import Registry
         print("saved:", Registry().enroll(a.id, a.wav, a.speaker, "permission confirmed on the command line").id)
+    elif a.cmd == "say":
+        from .voice_engine import Registry, save, speak
+        r = Registry()
+        try:
+            x, _ = speak(a.text, r.resolve(a.role, a.voice) if a.role else r.get(a.voice), 1, a.feel)
+        except (ValueError, FileNotFoundError) as e:
+            print(e, file=sys.stderr)
+            return 1
+        save(a.out, x)
+        print(f"{a.out}  {len(x) / 24000:.1f}s")
     else:
         return make(a)
     return 0

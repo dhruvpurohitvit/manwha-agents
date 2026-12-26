@@ -14,7 +14,7 @@ from .lore import Lore
 from .parallax_animator import animate
 from .schemas import Fact, PanelBlueprint, SegmentManifest, StoryStateHandoff, SwarmTask
 from .storyboard import Writer, write_segment
-from .voice_engine import Chatterbox, Registry, speak
+from .voice_engine import Chatterbox, Registry, save, speak
 from .vram_mutex import Paused, VramMutex, release_memory, stop_leftovers
 
 ROLE = {"lore": "Lorekeeper", "board": "Showrunner", "art": "Visual forager", "voice": "Voice", "move": "Animator", "check": "Critic", "join": "Assembler"}
@@ -139,9 +139,10 @@ class Swarm:
             return {"path": None, "seconds": 0}, []
         sheet = self.lore.characters().get(p.speaker)
         v = self.reg.resolve(sheet.voice if sheet else "narrator", self.clone.get(p.speaker) or self.clone.get("*"))
-        x, eng = speak(p.line, v, p.seed + t["payload"].get("redo", 0))
+        feel = next((c.emotion for c in p.cast if c.id == p.speaker), "calm")
+        x, eng = speak(p.line, v, p.seed + t["payload"].get("redo", 0), feel)
         f = self._dir(t) / f"voice-{t['token'][:8]}.wav"
-        sf.write(f, x, 24000)
+        save(f, x)
         return {"path": str(f), "seconds": len(x) / 24000, "engine": eng, "voice": v.id}, []
 
     def do_move(self, t):

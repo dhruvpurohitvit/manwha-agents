@@ -64,7 +64,7 @@ def mix(panels: list[PanelBlueprint], voices: list[str | None], frames: list[int
         fx[i:i + len(e)] += e * .8
         at += k
     d = out.parent
-    bgm = music(n / 48000 + 1, panels[0].mood, seed)
+    bgm = music(n / 48000, panels[0].mood, seed)
     for name, x in (("dia", dia), ("fx", fx), ("bgm", bgm)):
         sf.write(d / f"_{name}.wav", x, RATE)
     chain = ("[0]aresample=48000,asplit=2[d][k];[1]aresample=48000[f];[2]aresample=48000,volume=0.55[b];"
@@ -72,7 +72,7 @@ def mix(panels: list[PanelBlueprint], voices: list[str | None], frames: list[int
     ins = [a for x in ("dia", "fx", "bgm") for a in ("-i", d / f"_{x}.wav")]
     # Mix, measure, then move the level twice with a peak limiter. No compression, so no pumping.
     tmp, raw, gain = out.with_suffix(".tmp.wav"), d / "_raw.wav", 0.0
-    ff(*ins, "-filter_complex", chain + f"apad,atrim=end_sample={n}", "-ac", 2, "-c:a", "pcm_f32le", raw)
+    ff(*ins, "-filter_complex", chain + f"apad,atrim=end_sample={n},afade=t=in:d=0.03,afade=t=out:st={max(0, n / 48000 - .15):.3f}:d=0.15", "-ac", 2, "-c:a", "pcm_f32le", raw)
     gain = TARGET - loudness(raw)
     for _ in range(2):
         ff("-i", raw, "-af", f"volume={gain:.2f}dB,aresample=192000,alimiter=limit=0.8:level=0:latency=1,aresample=48000,atrim=end_sample={n}", "-c:a", "pcm_s16le", tmp)

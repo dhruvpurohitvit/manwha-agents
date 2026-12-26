@@ -3,11 +3,16 @@ from __future__ import annotations
 import json, re, threading, time
 from pathlib import Path
 import numpy as np, soundfile as sf, yaml
-from scipy.signal import resample_poly
+from scipy.signal import butter, resample_poly, sawtooth, sosfilt
 from . import MODELS, ROOT
 from .schemas import VoiceProfile
 
 RATE = 24000
+AI_NOTE = "AI-generated voice, made with Bear"
+LANG = {"a": "en-us", "b": "en-gb", "h": "hi", "e": "es", "f": "fr-fr", "i": "it", "p": "pt-br"}  # first letter of a Kokoro voice
+# How a feeling changes delivery: speed, pitch, loudness. Small on purpose, so words stay clear.
+FEEL = {"angry": (1.03, 1.04, 1.12), "shocked": (1.05, 1.07, 1.08), "afraid": (1.05, 1.05, .88), "sad": (.92, .97, .82), "happy": (1.02, 1.04, 1), "determined": (.96, .98, 1.04), "smug": (.94, .98, .95)}
+CUE = {"angry": "[angry] ", "afraid": "[fear] ", "shocked": "[surprised] ", "happy": "[happy] "}  # Chatterbox Turbo acts on these and does not read them aloud
 _lock = threading.Lock()
 
 
@@ -35,6 +40,27 @@ def natural_pitch(x: np.ndarray) -> float:
     import pyworld as pw
     f = pw.harvest(x.astype(np.float64), RATE, f0_floor=60, f0_ceil=500)[0]
     return round(float(np.median(f[f > 0])), 1) if (f > 0).any() else 0.0
+
+
+def resample(x: np.ndarray, pitch: float) -> np.ndarray:
+    """Small pitch moves by plain resampling: no vocoder, so no buzz. Also shortens or lengthens the line slightly."""
+    return x if abs(pitch - 1) < .005 else resample_poly(x, 200, round(200 * pitch)).astype(np.float32)
+
+
+def save(path, x: np.ndarray) -> None:
+    with sf.SoundFile(path, "w", RATE, 1, "PCM_16", format="WAV") as f:
+        f.comment = AI_NOTE
+        f.write(x)
+
+
+def sentences(text: str, limit: int = 220) -> list[str]:
+    out = [""]
+    for s in re.split(r"(?<=[.!?…।])\s+", text.strip()):
+        for w in [s] if len(s) <= limit else s.split():
+            if len(out[-1]) + len(w) >= limit:
+                out.append("")
+            out[-1] = (out[-1] + " " + w).strip()
+    return [x for x in out if x]
 
 
 class Registry:
@@ -66,16 +92,20 @@ class Registry:
         f = self.root / vid / "voice.json"
         if f.is_file():
             return VoiceProfile.model_validate_json(f.read_text())
-        t = yaml.safe_load((ROOT / "config/voice_presets.yaml").read_text())
-        return VoiceProfile(id=vid, kind="builtin", **t[vid if vid in t and vid != "clone_pitch" else "narrator"])
+        t = yaml.safe_load((ROOT / "config/voice_presets.yaml").read_text(encoding="utf8"))
+        t.pop("clone_pitch")
+        if vid not in t:
+            raise ValueError(f"no voice called {vid!r}. Try: {', '.join([*t, *sorted(d.name for d in self.root.glob('*') if (d / 'voice.json').is_file())])}")
+        return VoiceProfile(id=vid, kind="builtin", **t[vid])
 
     def resolve(self, preset: str, clone: str | None) -> VoiceProfile:
         """With a clone assigned, one recorded person plays the role through pitch and formant shifts."""
         if not clone:
             return self.get(preset)
-        t = yaml.safe_load((ROOT / "config/voice_presets.yaml").read_text())
+        t = yaml.safe_load((ROOT / "config/voice_presets.yaml").read_text(encoding="utf8"))
         v, want = self.get(clone), t["clone_pitch"].get(preset, "own")
-        k = 1.0 if want == "own" or not v.f0 else min(1.7, max(.6, want / v.f0))
+        # Move about two thirds of the way: roles stay distinct and nothing hits the limits that break speech.
+        k = 1.0 if want == "own" or not v.f0 else min(2.0, max(.6, (want / v.f0) ** .65))
         return v.model_copy(update={"id": f"{clone}+{preset}", "pitch": round(k, 3), "formant": round(min(1.16, max(.88, k ** .3)), 3)})
 
 
@@ -87,7 +117,7 @@ class Kokoro:
             if Kokoro.m is None:
                 from kokoro_onnx import Kokoro as K
                 Kokoro.m = K(str(MODELS / "kokoro/kokoro-v1.0.int8.onnx"), str(MODELS / "kokoro/voices-v1.0.bin"))
-            x, r = Kokoro.m.create(text, voice=v.base, speed=v.speed, lang="en-gb" if v.base[0] == "b" else "en-us")
+            x, r = Kokoro.m.create(text, voice=v.base, speed=v.speed, lang=LANG[v.base[0]])
         assert r == RATE
         return x.astype(np.float32)
 
@@ -122,7 +152,7 @@ class Chatterbox:
             if self.s is None:
                 self._load()
             emb, prompt, spk, feat = self.speaker(v.reference)
-            lm, ids = self.s["language_model"], np.array([self.tok.encode(text).ids], np.int64)
+            lm, ids = self.s["language_model"], np.array([self.tok.encode(self.tags(text)).ids], np.int64)
             past = {i.name: np.zeros((1, 16, 0, 64), np.float16 if "16" in i.type else np.float32) for i in lm.get_inputs() if "past_key_values" in i.name}
             rng, out, n = np.random.default_rng(seed), [6561], 0
             for step in range(min(750, 60 + 14 * len(text))):  # 25 tokens a second: a cap against run-away speech
@@ -146,27 +176,46 @@ class Chatterbox:
             x = self.s["conditional_decoder"].run(None, {"speech_tokens": sp, "speaker_embeddings": spk, "speaker_features": feat})[0].squeeze()
         return x.astype(np.float32)
 
+    def tags(self, text: str) -> str:
+        """Keep [laugh], [sigh] and other sounds this model knows; drop the rest so they are not read aloud."""
+        return re.sub(r"\[[^\]]*\]", lambda m: m[0] if self.tok.token_to_id(m[0]) is not None else "", text)
+
     @staticmethod
     def unload():
         Chatterbox.s = None
         Chatterbox.cond.clear()
 
 
-def speak(text: str, v: VoiceProfile, seed: int = 0) -> tuple[np.ndarray, str]:
+def _trim(x: np.ndarray) -> np.ndarray:
+    """Cut the silence, so timing follows speech, and fade the ends, so nothing clicks."""
+    x = x / (np.abs(x).max() or 1)
+    loud = np.flatnonzero(np.abs(x) > .012)
+    if len(loud):
+        x = x[max(0, loud[0] - 720):loud[-1] + 1680].copy()
+        n = min(240, len(x) // 2)
+        x[:n] *= np.linspace(0, 1, n)
+        x[-n:] *= np.linspace(1, 0, n)
+    return x
+
+
+def speak(text: str, v: VoiceProfile, seed: int = 0, emotion: str = "calm") -> tuple[np.ndarray, str]:
+    speed, pitch, loud = FEEL.get(emotion, (1, 1, 1))
     if v.kind == "clone":
         c = Chatterbox()
         if not c.ready():
             raise FileNotFoundError("cloning model missing: run `bear setup --clone`")
-        x, eng = c.say(text, v, seed), "chatterbox"
+        eng, say = "chatterbox", lambda t: c.say(CUE.get(emotion, "") + t, v, seed)
     else:
         if not (MODELS / "kokoro/voices-v1.0.bin").is_file():
             raise FileNotFoundError("voice model missing: run `bear setup`")
-        x, eng = Kokoro().say(re.sub(r"\[[^\]]*\]", "", text), v), "kokoro"
-    x = shift(x, v.pitch, v.formant)
-    loud = np.flatnonzero(np.abs(x) > .01)  # trim silence so timing follows speech
-    if len(loud):
-        x = x[max(0, loud[0] - 480):loud[-1] + 1200]
-    return x / (np.abs(x).max() or 1) * .82, eng
+        text, k = re.sub(r"\[[^\]]*\]", "", text), v.model_copy(update={"speed": v.speed * speed / pitch})
+        eng, say = "kokoro", lambda t: Kokoro().say(t, k)
+    parts = []
+    for t in sentences(text):
+        parts += [_trim(resample(shift(say(t), v.pitch, v.formant), pitch)), np.zeros(RATE // 5, np.float32)]
+    if not parts:
+        raise ValueError("there is nothing to say")
+    return (np.concatenate(parts[:-1]) * min(.95, .8 * loud)).astype(np.float32), eng
 
 
 # --- sound effects and music are synthesised, so there is nothing to license ---
@@ -182,21 +231,50 @@ def effect(kind: str, seed: int = 0) -> np.ndarray:
     elif kind == "heartbeat":
         x = sum(np.sin(2 * np.pi * 52 * (t - s)) * np.exp(-np.clip(t - s, 0, 9) * 16) * (t >= s) * a for s, a in ((0, 1), (.24, .7)))
     elif kind == "wind":
-        x = np.convolve(noise, np.hanning(90) / 45, "same") * np.sin(np.pi * t / t[-1]) * 1.2
+        x = _low(noise, 420) * np.sin(np.pi * t / t[-1]) ** 2
     else:
         return np.zeros(0, np.float32)
     return (x / (np.abs(x).max() or 1) * {"impact": .95, "whoosh": .5, "heartbeat": .55, "wind": .3}[kind]).astype(np.float32)
 
 
+def _low(x: np.ndarray, hz: float) -> np.ndarray:
+    return sosfilt(butter(2, hz, fs=RATE, output="sos"), x)
+
+
+SCORE = {  # beats a minute, root note, chords in semitones (one a bar), brightness, drum
+    "night": (74, 45, [(0, 3, 7, 14), (-4, 0, 3, 7), (3, 7, 10, 14), (-2, 2, 5, 10)], 900, .5),
+    "menace": (84, 40, [(0, 3, 7, 13), (0, 3, 6, 12), (-4, 0, 3, 8), (-1, 3, 6, 11)], 650, .8),
+    "dusk": (68, 48, [(0, 4, 7, 14), (-3, 0, 4, 9), (-7, 0, 5, 9), (-5, 2, 7, 11)], 1100, .25),
+    "day": (92, 50, [(0, 4, 7, 12), (-5, 2, 7, 11), (-3, 0, 4, 9), (-7, 0, 5, 9)], 1500, .4)}
+
+
 def music(seconds: float, mood: str, seed: int) -> np.ndarray:
+    """Soft pad, plucked notes, bass and a quiet drum. Written fresh each time, and faded at both ends so clips join cleanly."""
     r, n = np.random.default_rng(seed), int(seconds * RATE)
-    t, x = np.arange(n) / RATE, np.zeros(n)
-    root = {"night": 55.0, "menace": 49.0, "dusk": 65.41, "day": 73.42}[mood]
-    for bar in range(int(seconds / 4) + 1):
-        f = root * 2 ** ([0, -4, 3, -2][bar % 4] / 12)
-        g = np.clip(np.minimum((t - bar * 4) / .8, (bar * 4 + 4.6 - t) / .8), 0, 1)
-        for k, a in ((1, .5), (1.5, .22), (2, .25), (2.378, .16), (3, .1)):
-            x += a * g * np.sin(2 * np.pi * f * k * t + r.random() * 6) * (1 + .25 * np.sin(2 * np.pi * .19 * k * t))
-    beat = (t % 1.0)
-    x += .55 * np.sin(2 * np.pi * (48 * beat + 3 * (1 - np.exp(-beat * 30)))) * np.exp(-beat * 9) * (t > 2)
+    bpm, root, chords, bright, drum = SCORE[mood]
+    beat, hz = 60 / bpm, lambda k: 440 * 2 ** ((root + k - 69) / 12)
+    x, turn = np.zeros(n + RATE * 8), int(r.integers(len(chords)))
+
+    def put(at, y):
+        i = int(at * RATE)
+        x[i:i + len(y)] += y[:len(x) - i]
+    for bar in range(int(seconds / (4 * beat)) + 1):
+        at, chord = bar * 4 * beat, chords[(bar + turn) % 4]
+        t = np.arange(int((4 * beat + 1.2) * RATE)) / RATE
+        env = np.minimum(1, np.minimum(t / 1.1, (t[-1] - t) / 1.2))
+        pad = sum(sawtooth(2 * np.pi * hz(k + 12) * d * t + r.random() * 6) for k in chord[:3] for d in (.997, 1.003))
+        put(at, _low(pad, bright) * env * .05)
+        put(at, np.sin(2 * np.pi * hz(chord[0]) * t) * np.minimum(1, t / .02) * np.exp(-t * .9) * .32)
+        for step in range(8):  # a sparse melody from the notes of the chord
+            if r.random() < .55:
+                u = np.arange(int(1.6 * RATE)) / RATE
+                f = hz(chord[int(r.integers(4))] + 24)
+                put(at + step * beat / 2 + r.random() * .012, (np.sin(2 * np.pi * f * u) + .3 * np.sin(4 * np.pi * f * u) * np.exp(-u * 6)) * np.minimum(1, u / .006) * np.exp(-u * 3.6) * .13 * (.6 + .4 * r.random()))
+        if bar:
+            for b in (0, 2.5) if drum > .3 else (0,):
+                u = np.arange(int(.4 * RATE)) / RATE
+                put(at + b * beat, np.sin(2 * np.pi * (46 * u + 3 * (1 - np.exp(-u * 28)))) * np.exp(-u * 9) * drum * .5)
+    x, k = x[:n], min(n // 2, int(.6 * RATE))
+    x[:k] *= np.linspace(0, 1, k)
+    x[-k:] *= np.linspace(1, 0, k)
     return (x / (np.abs(x).max() or 1) * .5).astype(np.float32)
