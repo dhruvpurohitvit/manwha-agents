@@ -52,7 +52,7 @@ def setup(a) -> None:
 def make(a) -> int:
     from .swarm_runner import Swarm
     d, clone = Path(a.project), dict(x.split("=", 1) for x in a.voice or [])
-    s = Swarm(d, probe(), tuple(map(int, a.size.split("x"))) if a.size else None, a.art, clone)
+    s = Swarm(d, probe(), tuple(map(int, a.size.split("x"))) if a.size else None, a.art, clone or None)
     s.lore.load_bible(a.bible)
     if a.cmd == "resume":
         s.b.revive()

@@ -1,6 +1,6 @@
 """Panels -> one clip -> any number of clips joined without re-encoding the picture."""
 from __future__ import annotations
-import json, os, re, subprocess
+import json, os, re, subprocess, time
 from fractions import Fraction
 from pathlib import Path
 import numpy as np, soundfile as sf
@@ -9,14 +9,14 @@ from .voice_engine import RATE, effect, music
 
 
 def ff(*a) -> str:
-    r = subprocess.run(["ffmpeg", "-hide_banner", "-y", *map(str, a)], capture_output=True, text=True)
+    r = subprocess.run(["ffmpeg", "-hide_banner", "-y", *map(str, a)], capture_output=True, text=True, encoding="utf8", errors="replace")
     if r.returncode:
         raise RuntimeError("ffmpeg: " + r.stderr[-900:])
     return r.stderr
 
 
 def probe(path) -> dict:
-    r = subprocess.run(["ffprobe", "-v", "error", "-show_streams", "-show_format", "-show_chapters", "-of", "json", str(path)], capture_output=True, text=True, check=True)
+    r = subprocess.run(["ffprobe", "-v", "error", "-show_streams", "-show_format", "-show_chapters", "-of", "json", str(path)], capture_output=True, text=True, encoding="utf8", errors="replace", check=True)
     d = json.loads(r.stdout)
     o = {"seconds": float(d["format"]["duration"]), "chapters": len(d.get("chapters", []))}
     for s in d["streams"]:
@@ -33,7 +33,13 @@ def _list(files, path: Path) -> Path:
 
 
 def _swap(tmp: Path, out: Path):
-    os.replace(tmp, out)
+    for i in range(40):  # Windows refuses while the old video is being watched
+        try:
+            return os.replace(tmp, out)
+        except PermissionError:
+            if i == 39:
+                raise RuntimeError(f"close the program that is using {out.name}, then run `bear resume`")
+            time.sleep(.5)
 
 
 TARGET = -14.0
@@ -87,7 +93,7 @@ def build_segment(segment: int, title: str, panels, videos, voices, frames, w, h
     ff("-i", silent, "-i", wav, "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-metadata", "comment=AI-generated story and voices", "-movflags", "+faststart", tmp)
     _swap(tmp, clip)
     m = SegmentManifest(segment=segment, title=title, video=str(silent), audio=str(wav), frames=sum(frames), fps=fps, width=w, height=h, panels=panels, checks=checks)
-    (out / "manifest.json").write_text(m.model_dump_json(indent=1))
+    (out / "manifest.json").write_text(m.model_dump_json(indent=1), encoding="utf8")
     return m
 
 

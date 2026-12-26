@@ -1,6 +1,7 @@
 """Plain measurements, not opinions. Only a faulty panel is redone."""
 from __future__ import annotations
-import cv2, numpy as np, soundfile as sf
+import numpy as np, soundfile as sf
+from . import read_image
 from .chapter_stitcher import probe
 from .schemas import PanelBlueprint
 
@@ -16,7 +17,7 @@ def inspect(p: PanelBlueprint, art: dict, anim: dict, voice: dict, fps: int, abs
         bad.append(f"nearly white ({anim['luma']})")
     ch = art["layers"].get("ch")
     if ch and p.cast:
-        a = cv2.imread(ch, cv2.IMREAD_UNCHANGED)[..., 3]
+        a = read_image(ch)[..., 3]
         info["figure"] = round(float((a > 128).mean()), 3)
         if info["figure"] < .015:
             bad.append("the character is missing from the frame")

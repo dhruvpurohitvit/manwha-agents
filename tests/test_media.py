@@ -1,15 +1,26 @@
-import subprocess, sys, time
+import json, subprocess, sys, threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import cv2, numpy as np, pytest, soundfile as sf
-from swarm import ROOT
+from PIL import Image
+from swarm import MODELS, ROOT, read_image, write_image
 from swarm.blackboard import Blackboard
 from swarm.chapter_stitcher import build_segment, ff, loudness, probe, stitch
 from swarm.critic import inspect
-from swarm.lettering import bubble
+from swarm.lettering import bubble, strip
+from swarm.parallax_animator import animate, split_flat
 from swarm.schemas import PanelBlueprint
+from swarm.visual import ComfyUI
 
 
 def P(i, **a):
     return PanelBlueprint(index=i, seconds=1, framing="wide", **a)
+
+
+@pytest.mark.parametrize("w,h", [(1280, 720), (720, 1280), (320, 180)])
+def test_longest_line_still_fits(w, h):
+    text = ("Donaudampfschifffahrt is not what I wanted to hear from you tonight, because I came back only for the truth you owe me and nothing else at all.")[:140]
+    for who in ("min", "narrator"):
+        assert bubble(text, who, w, h, np.zeros((h, w), np.float32), [], -1, True, 1)[1]["inside"]
 
 
 def test_thirty_minutes_without_drift(tmp_path):
@@ -53,7 +64,6 @@ r.speak=lambda t,v,s=0:(.3*np.sin(np.arange(24000)*.06).astype('f4'),'test')
 p=dataclasses.replace(probe('TIER_CPU'),llm='none',fps=12)
 s=r.Swarm(sys.argv[1],p,(320,180),say=lambda x:print(x,flush=True))
 s.lore.load_bible(sys.argv[2]+'/config/series_bible.yaml')
-s.b.ttl=2
 s.request(1,'test',8)
 print('OK' if s.run() else 'FAILED',s.episode('T')['seconds'])"""
 
@@ -75,3 +85,56 @@ def test_killed_half_way_then_resumed(tmp_path):
     after = dict(tuple(x) for x in b.con.execute("SELECT key,started FROM tasks"))
     assert all(after[k] == t for k, t in done.items())  # nothing finished was done again
     assert b.counts() == {"done": 35} and (tmp_path / "s/clips/s0001/strip.jpg").is_file()
+    assert not (tmp_path / "s/work/s0001").exists()  # panel files are cleared once the clip is joined
+
+
+def test_flat_picture_gets_depth(tmp_path):
+    if not (MODELS / "depth/model_quantized.onnx").is_file():
+        pytest.skip("depth model not downloaded")
+    im = np.full((360, 640, 3), (200, 150, 90), np.uint8)
+    im[230:] = (60, 90, 70)
+    cv2.ellipse(im, (320, 250), (70, 130), 0, 0, 360, (40, 40, 190), -1)
+    cv2.circle(im, (320, 110), 55, (160, 190, 230), -1)
+    write_image(tmp_path / "flåt.png", im)
+    l = split_flat(tmp_path / "flåt.png", tmp_path)
+    a = l["ch"][..., 3]
+    assert l["bg"].shape == (360, 640, 4) and a[250, 320] > .9 and a[40, 40] < .1
+    r = animate(P(0, line="Hello there"), {"layers": {"flat": str(tmp_path / "flåt.png")}}, tmp_path / "o.mp4", 480, 270, 12, 12)
+    assert probe(r["video"])["frames"] == 12 and read_image(r["still"]).shape == (270, 480, 3)
+
+
+def test_comfyui_client(tmp_path, monkeypatch):
+    seen, png = {}, cv2.imencode(".png", np.zeros((8, 8, 3), np.uint8))[1].tobytes()
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a): pass
+
+        def out(self, b):
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b)
+
+        def do_POST(self):
+            seen[self.path] = json.loads(self.rfile.read(int(self.headers["content-length"])))
+            self.out(b'{"prompt_id":"7"}')
+
+        def do_GET(self):
+            ok = seen["/prompt"]["prompt"]["3"]["inputs"]["seed"] == 1
+            self.out(png if self.path.startswith("/view") else json.dumps({"7": {"outputs": {"9": {"images": [{"filename": "a.png"}]}} if ok else {}, "status": {"messages": "out of memory"}}}).encode())
+    s = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:9")
+    c = ComfyUI(f"http://127.0.0.1:{s.server_port}")
+    r = c.draw(P(0, action="runs"), 1280, 720, tmp_path)
+    g = seen["/prompt"]["prompt"]
+    assert read_image(r["layers"]["flat"]).shape[0] == 8 and "runs" in g["6"]["inputs"]["text"] and g["5"]["inputs"]["width"] % 64 == 0
+    with pytest.raises(RuntimeError, match="out of memory"):
+        c.draw(P(0, seed=2), 1280, 720, tmp_path)
+    c.unload()
+    assert seen["/free"]["unload_models"]
+    s.shutdown()
+
+
+def test_long_strip_is_a_legal_jpeg(tmp_path):
+    strip([Image.new("RGB", (36, 64))] * 60, ["wide"] * 60, tmp_path / "s.jpg")
+    assert Image.open(tmp_path / "s.jpg").height < 65500

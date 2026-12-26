@@ -91,6 +91,8 @@ def strip(frames: list, kinds: list[str], out, width: int = 900) -> None:
         x = 0 if w == width else 26 if i % 2 else width - w - 26
         ims.append((im, m.resize((w, h), Image.LANCZOS), x, y, [(a / 2 + x, b / 2 + y) for a, b in q], w == width))
         y += h + (-34 if k == "close" and i + 1 < len(kinds) and kinds[i + 1] == "close" else 34)
+    if y > 60000 and width > 200:  # a JPEG cannot be taller than 65,535 pixels
+        return strip(frames, kinds, out, int(width * 60000 / y))
     page = Image.new("RGB", (width, y + 40), "#fffdf8")
     d = ImageDraw.Draw(page)
     for im, m, x, top, q, full in ims:

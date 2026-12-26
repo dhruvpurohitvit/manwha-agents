@@ -1,6 +1,6 @@
 import os, signal, sqlite3, subprocess, sys, threading, time
 from pathlib import Path
-import numpy as np, pytest, soundfile as sf
+import numpy as np, psutil, pytest, soundfile as sf
 from pydantic import ValidationError
 from swarm import ROOT
 from swarm.blackboard import Blackboard, LostLease
@@ -9,7 +9,10 @@ from swarm.lore import Lore
 from swarm.schemas import CastMember, Fact, PanelBlueprint, StoryStateHandoff, SwarmTask, Tier, VoiceProfile
 from swarm.storyboard import Writer, finish_panel, write_segment
 from swarm.voice_engine import Registry, natural_pitch, shift
-from swarm.vram_mutex import VramMutex
+from swarm import swarm_runner
+from swarm.swarm_runner import Swarm
+from swarm.visual import Toon3D
+from swarm.vram_mutex import Paused, VramMutex, remember_child, stop_leftovers
 
 
 def T(k, needs=(), **a):
@@ -147,3 +150,85 @@ def test_repairs_and_template(tmp_path):
     l.load_bible(ROOT / "config/series_bible.yaml")
     panels, h, s = write_segment(Writer("none"), l.brief(1, "x"), 24, 1)
     assert len(panels) == 24 and s["writer"] == "template" and h.last_line
+
+
+def test_give_back_and_pause(tmp_path):
+    b, m, stop = Blackboard(tmp_path / "b.db"), VramMutex(tmp_path / "b.db"), threading.Event()
+    b.add(T("a"))
+    b.lease(["x"])
+    assert b.lease(["x"]) is None and b.waiting("x")
+    b.give_back()
+    assert b.lease(["x"])["attempts"] == 1  # ready at once, and no attempt was used up
+    with m.lease("one"):
+        threading.Timer(.2, stop.set).start()
+        with pytest.raises(Paused):
+            with m.lease("two", timeout=30, stop=stop):
+                pass
+
+
+def test_series_keeps_its_settings(tmp_path):
+    d, say = tmp_path / "sé'ries", lambda x: None
+    Swarm(d, probe(vram_gb=0), (360, 640), clone={"*": "me"}, say=say)
+    s = Swarm(d, probe(vram_gb=24), say=say)  # same series on a stronger computer
+    assert (s.w, s.h, s.p.fps, s.clone) == (360, 640, 24, {"*": "me"})
+    assert Swarm(d, probe(), clone={}, say=say).clone == {}
+    s.b.add(T("a", kind="lore"))
+    with s.lock.lease("series"):
+        with pytest.raises(RuntimeError, match="another Bear"):
+            s.run()
+
+
+def test_one_model_on_the_card_at_a_time(tmp_path, monkeypatch):
+    monkeypatch.setattr(swarm_runner, "MODELS", tmp_path)
+    s = Swarm(tmp_path / "s", probe(vram_gb=6), say=lambda x: None)
+    s.gpu.unload.update(art=lambda: None)
+    s.do_voice = s.do_art = lambda t: ({}, [])
+    s.b.add(*[T(f"v{i}", kind="voice", gpu=True) for i in range(6)], *[T(f"a{i}", kind="art", gpu=True) for i in range(6)])
+    s.b.ttl = 5
+    assert s.run() and len(s.gpu.loads) <= 3 and s.gpu.mutex.holders() == []
+
+
+def test_frozen_artist_is_replaced():
+    a = Toon3D()
+    a.patience = .3
+    a.p = subprocess.Popen([sys.executable, "-c", "import time;time.sleep(60)"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    assert a._answer()["ok"] is False and a.p.wait(5) is not None
+
+
+SPAWN = """import subprocess,sys
+sys.path.insert(0,sys.argv[2])
+from swarm.vram_mutex import remember_child
+p=subprocess.Popen([sys.executable,'-c','import time;time.sleep(90)'])
+remember_child(sys.argv[1],p.pid)
+print(p.pid,flush=True)
+p.wait()"""
+
+
+def test_model_server_of_a_killed_bear_is_stopped(tmp_path):
+    db = str(tmp_path / "g.db")
+    bear = subprocess.Popen([sys.executable, "-c", SPAWN, db, str(ROOT)], stdout=subprocess.PIPE, text=True)
+    child = psutil.Process(int(bear.stdout.readline()))
+    assert stop_leftovers(db) == 0 and child.is_running()  # its owner is alive
+    bear.kill()
+    bear.wait()
+    other = subprocess.Popen([sys.executable, "-c", "import time;time.sleep(60)"])
+    c = sqlite3.connect(db)
+    exe, owner = c.execute("SELECT exe,owner FROM children").fetchone()
+    c.execute("INSERT INTO children VALUES(?,?,?,?,1)", (other.pid, psutil.Process(other.pid).create_time() - 100, exe, owner))
+    c.commit()  # a stranger that got a reused number
+    c.close()
+    assert stop_leftovers(db) == 1 and not (child.is_running() and child.status() != psutil.STATUS_ZOMBIE)
+    assert other.poll() is None and stop_leftovers(db) == 0
+    other.kill()
+    other.wait()
+
+
+def test_artist_leaves_with_its_owner():
+    code = f"import sys,time;sys.path.insert(0,{str(ROOT)!r});from swarm.visual import Toon3D;a=Toon3D();a._start();print(a.p.pid,flush=True);time.sleep(90)"
+    bear = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True)
+    node = psutil.Process(int(bear.stdout.readline()))
+    family = [node, *node.children(recursive=True)]
+    bear.kill()
+    bear.wait()
+    _, left = psutil.wait_procs(family, timeout=30)
+    assert not [p for p in left if p.is_running() and p.status() != psutil.STATUS_ZOMBIE]

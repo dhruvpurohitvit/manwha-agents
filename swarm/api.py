@@ -79,7 +79,7 @@ def build(projects: Path = ROOT / "projects") -> FastAPI:
 
     @app.post("/api/{name}/resume")
     def resume(name: str):
-        launch(name, None, {}, lambda s: s.b.revive())
+        launch(name, None, None, lambda s: s.b.revive())
         return {"ok": True}
 
     @app.post("/api/stop")
