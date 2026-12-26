@@ -7,9 +7,9 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 Framing = Literal["close", "medium", "wide", "clash"]
 Mood = Literal["night", "dusk", "day", "menace"]
 Emotion = Literal["calm", "angry", "determined", "afraid", "sad", "happy", "shocked", "smug"]
-Pose = Literal["stand", "stance", "guard", "point", "slump", "reach"]
+Pose = Literal["stand", "stance", "guard", "point", "slump", "reach", "punch", "arms_crossed", "sit", "walk", "run"]
 Camera = Literal["dolly_in", "dolly_out", "pan_left", "pan_right", "whip_pan", "dutch_tilt", "impact_shake"]
-Location = Literal["rooftop", "street"]
+Location = Literal["rooftop", "street", "classroom", "corridor", "alley", "forest", "bedroom"]
 Angle = Literal["eye", "low", "high"]
 Sfx = Literal["none", "impact", "whoosh", "heartbeat", "wind"]
 
