@@ -1,0 +1,31 @@
+name: lab
+on: {push: {branches: [lab4]}}
+permissions: {contents: read}
+jobs:
+  paint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy: {fail-fast: false, matrix: {n: [close_m, close_f, menace, medium_f, duo, wide]}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: npm ci --prefix renderer && uv venv --python 3.12 && uv pip install -r requirements.txt && .venv/bin/python -m swarm setup --paint
+      - run: .venv/bin/python trial/run.py ${{ matrix.n }}
+      - if: always()
+        run: find out -mindepth 1 -type d -prune -exec rm -r {} + ; tail -c 1500 models/painter/server.log > out/${{ matrix.n }}.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "${{ matrix.n }}", path: out/}
+  collect:
+    needs: paint
+    if: always()
+    runs-on: ubuntu-24.04
+    permissions: {contents: write}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {path: res, merge-multiple: true}
+      - run: |
+          git config user.name "Dhruv Purohit"; git config user.email "197873531+dhruvpurohitvit@users.noreply.github.com"
+          git checkout --orphan lab-out; git reset -q; git add -f res; git commit -qm "Painting test results"; git push -qf origin lab-out

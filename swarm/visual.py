@@ -162,7 +162,7 @@ def over_image(im: np.ndarray, layer: str) -> np.ndarray:
 
 
 def flatten(layers: dict, *names: str) -> np.ndarray:
-    im = read_image(layers["bg"])[..., :3]
+    im = read_image(layers.get("bg") or layers["flat"])[..., :3]
     for n in names:
         if n in layers:
             im = over_image(im, layers[n])
