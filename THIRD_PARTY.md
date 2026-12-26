@@ -3,7 +3,7 @@
 |---|---|
 | three.js, @pixiv/three-vrm, esbuild | MIT |
 | playwright-core | Apache-2.0 |
-| VRoid sample characters HairSample_Male, Sakurada_Fumiriya, Sendagaya_Shino | CC0, as stated inside each file; see `renderer/models/LICENSE-SOURCE.md` |
+| VRoid sample characters HairSample_Male, Sakurada_Fumiriya, Sendagaya_Shino, Sendagaya_Shibu, Darkness_Shibu | CC0, as stated inside each file; see `renderer/models/LICENSE-SOURCE.md` |
 | Anton, Bangers, Comic Neue fonts | SIL Open Font License |
 | llama.cpp | MIT |
 | Qwen3.5 2B (GGUF by Unsloth) | Apache-2.0 |
