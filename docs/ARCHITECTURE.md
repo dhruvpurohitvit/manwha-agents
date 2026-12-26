@@ -38,8 +38,30 @@ The story model is a separate program (`llama-server`), so stopping it returns a
 | `TIER_8GB_OPT` | 7 to 11 GB (RTX 4060) | 1, stages take turns | up to 4 | 1920x1080 |
 | `TIER_12GB_PLUS` | over 11 GB | 2, in parallel | up to 6 | 1920x1080 |
 
+## Painted art
+With `bear setup --paint`, the 3D scene becomes the sketch and a small local image model repaints it:
+
+1. three.js poses the characters, sets the camera and light, and saves the figure's outline.
+2. FLUX.2 Klein 4B repaints that picture in 4 steps. The style is in `config/style_presets.yaml`.
+3. The known outline cuts the painted figure free, and the gap behind it is filled, so the panel can still move.
+4. Only the mouth and eyes are painted again, for talking and blinking.
+
+Text never goes through the image model: bubbles and sound words are drawn afterwards.
+
+## Models and memory
+| Stage | File | Size on disk |
+|---|---|---|
+| Story | `Qwen3.5-2B-Q4_K_M.gguf` | 1.28 GB |
+| Painter, picture | `flux-2-klein-4b-Q4_K_M.gguf` | 2.60 GB |
+| Painter, reads the prompt | `Qwen3-4B-Q4_K_M.gguf` | 2.50 GB |
+| Painter, pixels | `vae/diffusion_pytorch_model.safetensors` | 0.17 GB |
+| Voices | `kokoro-v1.0.int8.onnx` and `voices-v1.0.bin` | 0.12 GB |
+| Voice cloning | Chatterbox Turbo ONNX, q4 | 0.70 GB |
+
+On one card only one stage is loaded at a time. The painter keeps its weights in normal memory (`--offload-to-cpu`) and moves each part to the card when needed, so the largest single part is 2.6 GB plus working space. That is the plan for 6 and 8 GB cards; **it has not been measured on a real card yet**. Set `BEAR_VRAM=5` to cap it.
+
 ## Why the faces never change
-Characters are 3D models, posed and lit by code, then turned into ink, flat shadow and rim light. No image model is needed. `--art comfyui` sends panels to a ComfyUI you already run.
+Characters are 3D models, posed and lit by code, then turned into ink, flat shadow and rim light. When the painter is used, it repaints that same model, so pose, hair and clothes stay put; small face details can still vary. `--art comfyui` sends panels to a ComfyUI you already run.
 
 ## Why a small model is enough
 Code decides the shot rhythm, camera and timing. The model only fills a strict form: who acts, how they feel, what they say. A grammar makes any other output impossible. The writer reads a fixed-size packet, so clip 300 costs the same as clip 5.

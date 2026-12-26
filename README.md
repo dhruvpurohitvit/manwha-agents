@@ -17,6 +17,12 @@ bear
 ```
 The first setup downloads about 2 GB. `bear` opens the studio in your browser.
 
+**Painted manhwa art** (Windows or Linux with a graphics card, 5.3 GB more):
+```bash
+bear setup --paint
+```
+After that, new series are painted automatically. Add `--art toon3d` for the faster 3D look.
+
 ## Use it from the terminal
 ```bash
 bear make "Jin returns to the rooftop to face Min" --panels 24
@@ -34,7 +40,8 @@ Clone only your own voice, or one you have permission to use. Voices stay on you
 Seven small workers share one SQLite board. See [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Honest limits
-- Three characters and two places so far. The look is stylised 3D, not hand-painted.
+- Five character models and seven places so far. Without the painter, the look is stylised 3D.
+- The painter has been tested on a processor only. Speed and memory on real graphics cards are not measured yet.
 - Dialogue comes from a small 2B model: coherent, sometimes plain.
 - Voice cloning is English only.
 - Videos carry an "AI-generated" note in the file details.

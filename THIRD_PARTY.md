@@ -10,6 +10,9 @@
 | Kokoro 82M and kokoro-onnx | Apache-2.0, MIT |
 | Chatterbox Turbo ONNX | MIT |
 | Depth Anything V2 Small | Apache-2.0 |
+| stable-diffusion.cpp | MIT |
+| FLUX.2 Klein 4B (GGUF by Unsloth) and its VAE | Apache-2.0 |
+| Qwen3 4B (GGUF by Unsloth) | Apache-2.0 |
 | pyworld | MIT |
 
 Models are downloaded on your computer, not stored here. FFmpeg is installed separately.
