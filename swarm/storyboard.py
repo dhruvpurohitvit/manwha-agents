@@ -87,15 +87,23 @@ def extract(w: Writer, lore, segment: int, panels: list[PanelBlueprint], hand: S
                 _obj(status=_obj(**{i: {"enum": ["alive", "dead", "missing"]} for i in ids}), items=_obj(**{f"{f.subject}: {f.object}"[:60]: {"enum": ["still has", "no longer"]} for f in owned}),
                      new={"type": "array", "items": {"any": [fact("has", 4), fact("knows", 14), fact("injury", 4), fact("relationship", 8), fact("location", 4)]}, "minItems": 1, "maxItems": 3},
                      answered={"type": "array", "items": {"enum": list(range(1, len(open_) + 1)) or [0]}, "minItems": 0, "maxItems": 2}, question={"type": "string", "maxLength": 90}), segment, 460, .2)
-    found = [dict(subject=i, predicate="status", value=v) for i, v in out["status"].items() if v != "alive" and shown(lore.characters()[i].name.split()[0], v, story)]
+    found = []
+    for i in ids:
+        n = lore.characters()[i].name.split()[0]
+        # The author's own sentence decides alone; anything else needs the model to agree.
+        v = next((v for v in ("dead", "missing") if shown(n, v, request) or out["status"][i] == v and shown(n, v, story)), None)
+        if v:
+            found.append(dict(subject=i, predicate="status", value=v))
     found += [dict(subject=f.subject, predicate="lost", value=f.object) for f, v in zip(owned, out["items"].values()) if v == "no longer"]
     return {"facts": found + out["new"], "answered": [open_[i - 1] for i in out["answered"] if 0 < i <= len(open_)], "question": out["question"]}
 
 
 def shown(name: str, state: str, story: str) -> bool:
-    """A small model likes drama. Somebody is dead or missing only if a sentence with their name says so."""
-    word = {"dead": r"\b(dead|die[sd]?|death|body|corpse|kill\w*|murder\w*|lifeless)\b", "missing": r"\b(missing|vanish\w*|disappear\w*|kidnap\w*|taken away)\b"}[state]
-    return any(re.search(rf"\b{re.escape(name)}\b", x, re.I) and re.search(word, x, re.I) for x in re.split(r"(?<=[.!?])\s", story))
+    """A small model likes drama. Somebody is dead or missing only if a sentence says it about them."""
+    n, few = rf"\b{re.escape(name)}\b", r"\W+(?:\w+\W+){0,2}?"
+    hit = {"dead": rf"{n}{few}(?:dead|die[sd]|lifeless|(?:is|was|been|gets|got) (?:killed|murdered))\b|(?<!to )(?<!will )\b(?:kill(?:s|ed)|murder(?:s|ed)|death of|body of){few}{n}|{n}'s (?:\w+ )?(?:body|death|corpse|murder)\b|\bdead {n}",
+           "missing": rf"{n}{few}(?:missing|vanish\w*|disappear\w*|kidnapped)\b|(?<!to )\bkidnap(?:s|ped){few}{n}"}[state]
+    return any(re.search(hit, x, re.I) and not re.search(r"\b(not|never|almost|nearly|if)\b|n't", x, re.I) for x in re.split(r"(?<=[.!?])\s", story))
 
 
 def _norm(x: str) -> str:

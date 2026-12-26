@@ -4,7 +4,7 @@ from swarm import ROOT
 from swarm.blackboard import Blackboard
 from swarm.lore import Lore
 from swarm.schemas import Fact, StoryStateHandoff
-from swarm.storyboard import Writer, beats_schema, extract, gbnf, tell, write_segment
+from swarm.storyboard import Writer, beats_schema, extract, gbnf, shown, tell, write_segment
 
 QUIET = {"facts": [], "answered": [], "question": ""}
 
@@ -83,6 +83,11 @@ def test_a_death_needs_words_that_show_it(lore):
     assert [f["predicate"] for f in r["facts"]] == ["lost", "knows"] and r["answered"] == ["Why does the boss hate plants?"]
     r = extract(Fake(form), lore, 1, [], h, ["The shelf falls."], "The shelf kills Ravi.")
     assert r["facts"][0] == dict(subject="ravi", predicate="status", value="dead")
+
+
+@pytest.mark.parametrize("text,dead", [("Viktor kills Tomas on the pier.", {"Tomas"}), ("Tomas is dead.", {"Tomas"}), ("Viktor wants to kill Tomas.", set()), ("Tomas almost dies.", set()), ("Mina sees Viktor's hands on the dead Tomas.", {"Tomas"}), ("The plant died. Tomas laughs.", set())])
+def test_who_died(text, dead):
+    assert {n for n in ("Viktor", "Tomas", "Mina") if shown(n, "dead", text)} == dead
 
 
 def test_dead_people_stay_out_and_comedy_has_no_punch(lore):
