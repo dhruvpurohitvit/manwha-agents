@@ -27,7 +27,7 @@ def whole(t: str, limit: int) -> str:
     t = t.strip()
     if len(t) >= limit - 1:
         t = re.split(r"[,.;](?!.*[,.;])", t)[0] if re.search(r"[,.;]", t[12:]) else t.rsplit(" ", 1)[0]
-    return t.strip(" ,.;-")
+    return re.sub(r"( (and|or|with|a|an|the|of|to|in|for|on|her|his|their))+$", "", t.strip(" ,.;-"))
 
 
 def describe(c: dict) -> str:
@@ -105,7 +105,9 @@ class Lore:
         raw, cast = invent(writer, premise), []
         for c in raw["cast"]:
             cast.append(self.sheet(c, cast))
-        self.save_bible({**raw, "world": whole(raw["world"], 90), "characters": [c.model_dump() for c in cast], "threads": raw["questions"]})
+        if raw["genre"] in ("fantasy", "sci-fi") or re.search(r"\b1\d{3}s?\b", raw["world"] + premise):
+            raw["today"] = "no"
+        self.save_bible({**raw, "title": whole(raw["title"], 30), "world": whole(raw["world"], 90), "characters": [c.model_dump() for c in cast], "threads": raw["questions"]})
 
     def join(self, writer, segment: int, request: str) -> list[str]:
         """Somebody the user names for the first time in a later clip gets a face, a voice and a place in the story."""
@@ -140,7 +142,7 @@ class Lore:
         model = free(BODIES[c["gender"]][::1 if age == "adult" else -1], {x.model for x in cast})  # the last bodies wear a school uniform
         twins = sum(x.model == model for x in cast)
         first = VOICES[c["gender"], c["role"]]
-        return CharacterSheet(id=cid, name=name, gender=c["gender"], role=c["role"], traits=[c["job"].strip(), c["trait"]], want=c["wants"].strip(), talks=c["talks"],
+        return CharacterSheet(id=cid, name=name, gender=c["gender"], role=c["role"], traits=[whole(c["job"], 45), c["trait"]], want=whole(c["wants"], 70), talks=c["talks"],
                               voice=free([first] + [v for (g, _), v in VOICES.items() if g == c["gender"] and v != first], {x.voice for x in cast}),
                               model=model,
                               outfit=wears if worn else f"{wears}, {c['top']}", look=describe(c), tint={"hair": HAIR[c["hair"]], "top": TOP[worn or c["top"]]} | {"age": age} | ({"height": str(round(1 - .06 * twins, 2))} if twins else {}))

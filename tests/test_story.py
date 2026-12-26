@@ -26,10 +26,10 @@ def person(name, gender, role):
     return dict(name=name, gender=gender, role=role, job="Clerk", trait="patient", wants="To keep the plant", talks="Short and dry", hair="black", top="green", wears="Work overalls", age="middle-aged", mark="round glasses")
 
 
-BIBLE = dict(title="Leaf", world="A tired office", genre="comedy", logline="Two rivals hide one plant.", questions=["Who sent the plant?", "Why does the boss hate plants?"],
+BIBLE = dict(title="Leaf", today="yes", world="A tired office", genre="comedy", logline="Two rivals hide one plant.", questions=["Who sent the plant?", "Why does the boss hate plants?"],
              cast=[person("Asha", "she", "protagonist"), person("Ravi", "he", "antagonist"), person("Mr. Bose", "he", "ally")])
 
-WHO = {"people": [dict(who="A clerk", name="")]}
+WHO = {"people": [dict(who="A clerk", gender="she", name="")]}
 
 
 @pytest.fixture
@@ -141,7 +141,7 @@ def test_invented_people_do_not_share_a_face_mark(lore):
 
 
 def test_the_users_own_people_are_used(tmp_path):
-    f = Fake({"people": [dict(who="A cook", name="José"), dict(who="A judge", name="Invented"), dict(who="His cat", name="मिनी"), dict(who="A friend", name="Lee")]},
+    f = Fake({"people": [*[dict(who=w, gender="he", name=n) for w, n in (("A cook", "José"), ("A judge", "Invented"), ("His cat", "मिनी"), ("A friend", "Lee"))]]},
              {**BIBLE, "cast": [person(n, "he", r) for n, r in (("José", "protagonist"), ("Sam", "antagonist"), ("मिनी", "ally"), ("Lee", "ally"))]})
     l = Lore(Blackboard(tmp_path / "b.db"))
     l.ensure_bible(f, "José cooks for a judge with मिनी and Lee")
@@ -151,7 +151,7 @@ def test_the_users_own_people_are_used(tmp_path):
 
 def test_somebody_new_can_join_later(lore):
     assert lore.join(Fake(), 2, "Asha hides the plant from Ravi") == []  # nobody new, so the model is not asked
-    f = Fake({"people": [dict(who="A gardener", name="Tomas"), dict(who="A clerk", name="Asha")]}, person("Tomas", "he", "ally"))
+    f = Fake({"people": [dict(who="A gardener", gender="he", name="Tomas the gardener"), dict(who="A clerk", gender="she", name="Asha")]}, person("Tomas", "he", "ally"))
     assert lore.join(f, 2, "Tomas the gardener catches Asha") == ["Tomas"]
     assert set(lore.characters()) == {"asha", "ravi", "bose", "tomas"} and any("Tomas" in c for c in lore.brief(2, "x")["cast"])
 
