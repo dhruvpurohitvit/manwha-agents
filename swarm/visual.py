@@ -1,9 +1,9 @@
 """Drawing engines behind one interface: a panel blueprint in, picture layers out."""
 from __future__ import annotations
-import atexit, copy, hashlib, json, os, random, subprocess, threading, time
+import atexit, base64, copy, hashlib, json, os, random, socket, subprocess, threading, time
 from pathlib import Path
-import httpx
-from . import ROOT
+import cv2, httpx, numpy as np, yaml
+from . import MODELS, ROOT
 from .schemas import PanelBlueprint
 
 OVERSCAN = 1.18  # extra picture around the frame, so the camera can move
@@ -77,5 +77,162 @@ class ComfyUI:
         return {"layers": {"flat": str(out / "flat.png")}, "backend": self.name, "faces": [], "impact": None}
 
 
+class Painter:
+    """sd-server as a child process. Stopping it hands every byte of graphics memory back."""
+
+    def __init__(self):
+        self.p, self.url, self.lock = None, "", threading.Lock()
+
+    @staticmethod
+    def files() -> list[Path]:
+        m = yaml.safe_load((ROOT / "config/models.yaml").read_text())["painter"]
+        exe = next(iter(sorted((MODELS / "painter").rglob("sd-server.exe" if os.name == "nt" else "sd-server"))), MODELS / "painter/sd-server")
+        return [exe] + [MODELS / "painter" / Path(f["file"]).name for f in m["files"].values()]
+
+    def start(self) -> str:
+        if u := os.getenv("SD_URL"):
+            return u.rstrip("/")
+        with self.lock:
+            if self.p and self.p.poll() is None:
+                return self.url
+            exe, unet, text, vae = self.files()
+            if lost := [f.name for f in (exe, unet, text, vae) if not f.is_file()]:
+                raise FileNotFoundError(f"painting model missing ({', '.join(lost)}): run `bear setup --paint`")
+            with socket.socket() as s:
+                s.bind(("127.0.0.1", 0))
+                port = s.getsockname()[1]
+            cmd = [str(exe), "--listen-ip", "127.0.0.1", "--listen-port", str(port), "--diffusion-model", str(unet), "--llm", str(text), "--vae", str(vae), "--diffusion-fa", "--offload-to-cpu"]
+            if cap := os.getenv("BEAR_VRAM"):
+                cmd += ["--max-vram", cap]
+            with open(MODELS / "painter/server.log", "w") as log:
+                self.p = subprocess.Popen(cmd, stdout=log, stderr=log, env={**os.environ, "LD_LIBRARY_PATH": str(exe.parent)})
+            self.url, end = f"http://127.0.0.1:{port}", time.time() + 180
+            while time.time() < end and self.p.poll() is None:
+                try:
+                    if httpx.get(self.url + "/sdcpp/v1/capabilities", timeout=2, trust_env=False).status_code == 200:
+                        return self.url
+                except httpx.HTTPError:
+                    pass
+                time.sleep(.3)
+        self.stop()
+        raise RuntimeError("the painter did not start, see models/painter/server.log")
+
+    def edit(self, prompt: str, images: list[np.ndarray], seed: int) -> np.ndarray:
+        """Repaint images[0]; the others are references. Sizes must be multiples of 16."""
+        h, w = images[0].shape[:2]
+        refs = [base64.b64encode(cv2.imencode(".png", i)[1]).decode() for i in images]
+        with httpx.Client(base_url=self.start(), timeout=60, trust_env=False) as c:
+            r = c.post("/sdcpp/v1/img_gen", json={"prompt": prompt, "width": w, "height": h, "seed": seed, "ref_images": refs, "sample_params": {"sample_steps": 4, "guidance": {"txt_cfg": 1.0}}})
+            r.raise_for_status()
+            job, end = r.json()["id"], time.time() + 1800
+            while (d := c.get(f"/sdcpp/v1/jobs/{job}").json())["status"] in ("queued", "generating"):
+                if time.time() > end:
+                    c.post(f"/sdcpp/v1/jobs/{job}/cancel")
+                    raise TimeoutError("painting one picture took over 30 minutes")
+                time.sleep(.25)
+        if d["status"] != "completed":
+            raise RuntimeError(f"painting failed: {d.get('error')}")
+        im = cv2.imdecode(np.frombuffer(base64.b64decode(d["result"]["images"][0]["b64_json"]), np.uint8), cv2.IMREAD_COLOR)
+        if im.shape[:2] != (h, w):
+            raise RuntimeError("the painter returned a picture of the wrong size")
+        return im
+
+    def stop(self) -> None:
+        with self.lock:
+            if self.p and self.p.poll() is None:
+                self.p.terminate()
+                try:
+                    self.p.wait(10)
+                except subprocess.TimeoutExpired:
+                    self.p.kill()
+            self.p = None
+
+
+PAINTER = Painter()
+atexit.register(PAINTER.stop)
+
+
+def flatten(layers: dict, *names: str) -> np.ndarray:
+    im = cv2.imread(layers["bg"], cv2.IMREAD_COLOR).astype(np.float32)
+    for n in names:
+        if n in layers:
+            x = cv2.imread(layers[n], cv2.IMREAD_UNCHANGED).astype(np.float32)
+            a = x[..., 3:] / 255
+            im = im * (1 - a) + x[..., :3] * a
+    return im.round().astype(np.uint8)
+
+
+class Painted:
+    """Toon3D decides who, where and which camera; a small local image model only repaints that picture.
+    The figure's outline is already known, so the painted panel still splits into layers that can move."""
+    name, gpu = "painted", True
+    SIDE = 1024
+
+    def __init__(self, gpu: bool = True):
+        self.toon = Toon3D(gpu)
+
+    def words(self, p: PanelBlueprint, sheets: dict) -> str:
+        st = yaml.safe_load((ROOT / "config/style_presets.yaml").read_text())["manhwa"]
+        who = " and ".join(", ".join(x for x in (getattr(sheets.get(c.id), "outfit", ""), st["feel"].get(c.emotion, c.emotion)) if x) for c in p.cast)
+        return (f"Repaint this image as a finished panel of a Korean action manhwa. {'It shows ' + who + '. ' if who else ''}"
+                "Keep the exact pose, camera angle, hairstyle, hair colour, clothes, colours and composition. "
+                f"{st['look']} Lighting: {st['light'].get(p.mood, p.mood)}. {st['avoid']}")
+
+    def draw(self, p: PanelBlueprint, w: int, h: int, out: Path, sheets: dict | None = None) -> dict:
+        art = self.toon.draw(p, w, h, out)
+        L = art["layers"]
+        src = flatten(L, "env", "ch")
+        H, W = src.shape[:2]
+        k = self.SIDE / max(W, H)
+        size = (round(W * k / 16) * 16, round(H * k / 16) * 16)
+        im = PAINTER.edit(self.words(p, sheets or {}), [cv2.resize(src, size, interpolation=cv2.INTER_AREA)], p.seed)
+        big = cv2.resize(im, (W, H), interpolation=cv2.INTER_LANCZOS4)
+        new = {"bg": str(out / "paint_bg.png")}
+        if "fx" in L:
+            new["fx"] = L["fx"]
+        back = big
+        if "ch" in L:
+            a = cv2.imread(L["ch"], cv2.IMREAD_UNCHANGED)[..., 3]
+            cut = cv2.GaussianBlur(cv2.dilate(a, np.ones((3, 3), np.uint8)), (0, 0), 1)
+            new["ch"] = str(out / "paint_ch.png")
+            cv2.imwrite(new["ch"], np.dstack([big, cut]))
+            hole = (cv2.dilate(a, np.ones((13, 13), np.uint8)) > 8).astype(np.uint8)
+            q = 384 / max(W, H)  # only a thin edge of this is ever seen, when the camera moves
+            fill = cv2.inpaint(cv2.resize(big, None, fx=q, fy=q, interpolation=cv2.INTER_AREA), cv2.resize(hole, None, fx=q, fy=q, interpolation=cv2.INTER_NEAREST), 4, cv2.INPAINT_TELEA)
+            m = cv2.GaussianBlur(hole.astype(np.float32), (0, 0), 3)[..., None]
+            back = (big * (1 - m) + cv2.resize(fill, (W, H), interpolation=cv2.INTER_CUBIC) * m).round().astype(np.uint8)
+            for n, say in (("ch_open", "the mouth is open, speaking"), ("ch_blink", "the eyes are closed")):
+                if n in L and (n != "ch_open" or p.line):
+                    new[n] = self._face(big, cut, L["ch"], L[n], say, p.seed, out / f"paint_{n}.png")
+            new = {n: f for n, f in new.items() if f}
+        cv2.imwrite(new["bg"], back)
+        return {**art, "layers": new, "backend": self.name}
+
+    @staticmethod
+    def _face(big, cut, plain, other, say, seed, to) -> str | None:
+        """Repaint just the face with the mouth open or the eyes shut, and keep only the part that changed in 3D."""
+        d = cv2.absdiff(cv2.imread(plain, cv2.IMREAD_UNCHANGED), cv2.imread(other, cv2.IMREAD_UNCHANGED)).max(axis=2)
+        ys, xs = np.where(d > 24)
+        H, W = d.shape
+        if len(xs) < 40 or np.ptp(xs) < W * .012:  # too small to see
+            return None
+        s = min(H, W, int(max(np.ptp(xs), np.ptp(ys)) * 4))
+        x, y = (int(np.clip(c - s / 2, 0, n - s)) for c, n in ((xs.mean(), W), (ys.mean(), H)))
+        crop = big[y:y + s, x:x + s]
+        im = PAINTER.edit(f"Same picture, same person, same drawing style, but {say}. Change nothing else.", [cv2.resize(crop, (384, 384), interpolation=cv2.INTER_AREA)], seed)
+        im = cv2.resize(im, (s, s), interpolation=cv2.INTER_LANCZOS4)
+        r = max(3, s // 24)
+        m = cv2.dilate((d[y:y + s, x:x + s] > 24).astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1)))
+        m = cv2.GaussianBlur(m.astype(np.float32), (0, 0), r / 2)[..., None]
+        full = big.copy()
+        full[y:y + s, x:x + s] = (crop * (1 - m) + im * m).round().astype(np.uint8)
+        cv2.imwrite(str(to), np.dstack([full, cut]))
+        return str(to)
+
+    def close(self):
+        self.toon.close()
+        PAINTER.stop()
+
+
 def get(name: str, gpu: bool = False):
-    return {"toon3d": lambda: Toon3D(gpu), "comfyui": lambda: ComfyUI(os.getenv("COMFY_URL", "http://127.0.0.1:8188"))}[name]()
+    return {"toon3d": lambda: Toon3D(gpu), "painted": lambda: Painted(gpu), "comfyui": lambda: ComfyUI(os.getenv("COMFY_URL", "http://127.0.0.1:8188"))}[name]()

@@ -29,7 +29,7 @@ class GpuStage:
         MODELS.mkdir(exist_ok=True)
         self.slots, self.multiplex, self.now, self.lease = slots, multiplex, None, None
         self.mutex, self.sem, self.lock = VramMutex(MODELS / "gpu.db", 1), threading.Semaphore(max(1, slots)), threading.Lock()
-        self.unload = {"board": Writer.unload, "voice": Chatterbox.unload}
+        self.unload = {"board": Writer.unload, "voice": Chatterbox.unload, "art": visual.PAINTER.stop}
         self.loads: list[str] = []
 
     @contextlib.contextmanager

@@ -1,0 +1,21 @@
+# How the painter is told to draw. Edit freely: every new panel reads this file.
+manhwa:
+  look: >-
+    Semi-realistic adult faces: long sharp jaw, straight nose, small narrow intense eyes with layered catchlights and heavy black upper lashes, strong neck.
+    Crisp black ink lines of varying weight, glossy hair with fine highlight strands, hard-edged cel shadows with soft airbrushed gradients,
+    subtle skin sheen, tense fabric folds, vivid coloured rim light, dramatic high contrast, high-budget Korean action manhwa finish.
+  # The painter runs without a negative prompt (it is a 4-step model), so what to avoid is said plainly.
+  avoid: No text, no letters, no speech bubbles, no plastic 3D look, no chibi proportions.
+  light:
+    day: bright daylight, crisp shadows
+    dusk: orange sunset rim light, violet shadows
+    night: cold moonlight, cyan rim light, deep navy shadows
+    menace: face almost entirely in black shadow, glowing eyes, blood-red light
+  feel:
+    calm: calm cold stare, mouth closed
+    angry: furious, brows pulled down, jaw clenched
+    smug: cruel confident smirk
+    shocked: eyes wide with shock
+    sad: looking down, hurt
+    determined: determined, jaw set
+    afraid: afraid, eyes wide
