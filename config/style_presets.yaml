@@ -1,5 +1,26 @@
 # How the painter is told to draw. Edit freely: every new panel reads this file.
-manhwa:
+use: gritty   # gritty or clean
+gritty:
+  look: >-
+    Raw, brutal street-fight manhwa. Hardened adult faces: gaunt cheeks, sharp heavy jaw, deep-set narrow eyes under a dark brow shadow, small cold irises,
+    tired eye bags, tense neck tendons, veins, sweat, a small scar and scraped skin. Rough scratchy black ink lines, thick outlines, dense cross-hatching on face,
+    neck and clothes, large areas of solid black shadow, messy hair in sharp strands, worn creased fabric. Muted dirty colours, one hard light, grimy concrete and rust.
+  avoid: No text, no letters, no speech bubbles, no smooth glossy skin, no neon glow, no cute or pretty faces, no plastic 3D look.
+  light:
+    day: harsh overcast daylight, hard black shadows
+    dusk: dying orange light from one side, the rest in black shadow
+    night: a single cold street lamp from one side, half the face in solid black shadow
+    menace: face almost entirely in black shadow, pinpoint glowing eyes, dark blood-red light
+  feel:
+    calm: dead cold stare, mouth closed
+    angry: furious, brows crushed down, teeth clenched
+    smug: cruel crooked smirk
+    shocked: eyes wide with shock, pupils tiny
+    sad: exhausted, looking down, jaw tight
+    determined: grim, jaw set
+    afraid: terrified, eyes wide, cold sweat
+  grade: {black: 0.04, contrast: 1.18, colour: 0.72, grain: 0.035, edge: 0.28}   # done in code after painting
+clean:
   look: >-
     Semi-realistic adult faces: long sharp jaw, straight nose, small narrow intense eyes with layered catchlights and heavy black upper lashes, strong neck.
     Crisp black ink lines of varying weight, glossy hair with fine highlight strands, hard-edged cel shadows with soft airbrushed gradients,

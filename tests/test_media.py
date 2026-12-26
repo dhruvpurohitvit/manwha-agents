@@ -159,6 +159,6 @@ def test_painted_panels_keep_the_figure_as_its_own_layer(tmp_path, monkeypatch):
     ch, bg = (cv2.imread(r["layers"][k], cv2.IMREAD_UNCHANGED) for k in ("ch", "bg"))
     assert r["backend"] == "painted" and ch.shape[2] == 4 and 0.05 < (ch[..., 3] > 128).mean() < .9
     assert bg.shape[:2] == ch.shape[:2]
-    assert all(s[0] % 16 == 0 and s[1] % 16 == 0 for _, s in asked) and "jaw clenched" in asked[0][0]
+    assert all(s[0] % 16 == 0 and s[1] % 16 == 0 for _, s in asked) and visual.style()["feel"]["angry"] in asked[0][0]
     mouth = cv2.imread(r["layers"]["ch_open"], cv2.IMREAD_UNCHANGED)
     assert 0 < (cv2.absdiff(mouth, ch).max(axis=2) > 12).mean() < .1  # only the mouth differs

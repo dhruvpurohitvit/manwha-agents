@@ -170,6 +170,25 @@ PAINTER = Painter()
 atexit.register(PAINTER.stop)
 
 
+def style() -> dict:
+    m = yaml.safe_load((ROOT / "config/style_presets.yaml").read_text(encoding="utf8"))
+    return m[m["use"]]
+
+
+def grade(im: np.ndarray, g: dict, seed: int) -> np.ndarray:
+    """The same finish on every panel: crushed blacks, muted colour, dark corners and paper grain."""
+    h, w = im.shape[:2]
+    x = np.clip((im.astype(np.float32) / 255 - g["black"]) / (1 - g["black"]), 0, 1)
+    x = np.clip((x - .45) * g["contrast"] + .45, 0, 1)
+    y = x @ np.float32([.114, .587, .299])
+    x = y[..., None] + (x - y[..., None]) * g["colour"]
+    n = cv2.GaussianBlur(np.random.default_rng(seed).standard_normal((h, w)).astype(np.float32), (0, 0), max(.6, w / 1800))
+    x += (n / n.std() * g["grain"] * (.35 + 1.3 * np.sqrt(np.clip(y * (1 - y), 0, 1))))[..., None]
+    r = np.hypot(np.linspace(-1, 1, w)[None], np.linspace(-1, 1, h)[:, None]).astype(np.float32)
+    x *= (1 - g["edge"] * np.clip(r - .55, 0, 1) ** 1.5)[..., None]
+    return (np.clip(x, 0, 1) * 255).round().astype(np.uint8)
+
+
 def flatten(layers: dict, *names: str) -> np.ndarray:
     im = cv2.imread(layers["bg"], cv2.IMREAD_COLOR).astype(np.float32)
     for n in names:
@@ -190,7 +209,7 @@ class Painted:
         self.toon = Toon3D(gpu)
 
     def words(self, p: PanelBlueprint, sheets: dict) -> str:
-        st = yaml.safe_load((ROOT / "config/style_presets.yaml").read_text())["manhwa"]
+        st = style()
         who = " and ".join(", ".join(x for x in (getattr(sheets.get(c.id), "outfit", ""), st["feel"].get(c.emotion, c.emotion)) if x) for c in p.cast)
         return (f"Repaint this image as a finished panel of a Korean action manhwa. {'It shows ' + who + '. ' if who else ''}"
                 "Keep the exact pose, camera angle, hairstyle, hair colour, clothes, colours and composition. "
@@ -208,12 +227,13 @@ class Painted:
         new = {"bg": str(out / "paint_bg.png")}
         if "fx" in L:
             new["fx"] = L["fx"]
-        back = big
+        back, g = big, style().get("grade")
+        done = lambda x: grade(x, g, p.seed) if g else x  # after all painting, so every layer gets the same finish
         if "ch" in L:
             a = cv2.imread(L["ch"], cv2.IMREAD_UNCHANGED)[..., 3]
             cut = cv2.GaussianBlur(cv2.dilate(a, np.ones((3, 3), np.uint8)), (0, 0), 1)
             new["ch"] = str(out / "paint_ch.png")
-            cv2.imwrite(new["ch"], np.dstack([big, cut]))
+            cv2.imwrite(new["ch"], np.dstack([done(big), cut]))
             hole = (cv2.dilate(a, np.ones((13, 13), np.uint8)) > 8).astype(np.uint8)
             q = 384 / max(W, H)  # only a thin edge of this is ever seen, when the camera moves
             fill = cv2.inpaint(cv2.resize(big, None, fx=q, fy=q, interpolation=cv2.INTER_AREA), cv2.resize(hole, None, fx=q, fy=q, interpolation=cv2.INTER_NEAREST), 4, cv2.INPAINT_TELEA)
@@ -221,13 +241,13 @@ class Painted:
             back = (big * (1 - m) + cv2.resize(fill, (W, H), interpolation=cv2.INTER_CUBIC) * m).round().astype(np.uint8)
             for n, say in (("ch_open", "the mouth is open, speaking"), ("ch_blink", "the eyes are closed")):
                 if n in L and (n != "ch_open" or p.line):
-                    new[n] = self._face(big, cut, L["ch"], L[n], say, p.seed, out / f"paint_{n}.png")
+                    new[n] = self._face(big, cut, L["ch"], L[n], say, p.seed, out / f"paint_{n}.png", done)
             new = {n: f for n, f in new.items() if f}
-        cv2.imwrite(new["bg"], back)
+        cv2.imwrite(new["bg"], done(back))
         return {**art, "layers": new, "backend": self.name}
 
     @staticmethod
-    def _face(big, cut, plain, other, say, seed, to) -> str | None:
+    def _face(big, cut, plain, other, say, seed, to, done) -> str | None:
         """Repaint just the face with the mouth open or the eyes shut, and keep only the part that changed in 3D."""
         d = cv2.absdiff(cv2.imread(plain, cv2.IMREAD_UNCHANGED), cv2.imread(other, cv2.IMREAD_UNCHANGED)).max(axis=2)
         ys, xs = np.where(d > 24)
@@ -244,7 +264,7 @@ class Painted:
         m = cv2.GaussianBlur(m.astype(np.float32), (0, 0), r / 2)[..., None]
         full = big.copy()
         full[y:y + s, x:x + s] = (crop * (1 - m) + im * m).round().astype(np.uint8)
-        cv2.imwrite(str(to), np.dstack([full, cut]))
+        cv2.imwrite(str(to), np.dstack([done(full), cut]))
         return str(to)
 
     def close(self):
