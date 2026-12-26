@@ -61,7 +61,6 @@ def build(projects: Path = ROOT / "projects", voice_dir: Path | None = None) -> 
             now["log"].clear()
             s = Swarm(d, prof, tuple(cfg["size"]), None, {"*": cfg["voice"]} if cfg["voice"] else {}, say=lambda x: now["log"].append(x.strip()))
             (d / "series.json").write_text(json.dumps(cfg), encoding="utf8")
-            s.lore.load_bible(ROOT / "config/series_bible.yaml")
             plan(s)
             now["swarm"] = s
 

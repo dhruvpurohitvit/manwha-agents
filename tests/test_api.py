@@ -46,4 +46,4 @@ def test_resume_keeps_size_and_voice(tmp_path, monkeypatch):
         time.sleep(.05)
     assert c.post("/api/x/resume", headers=H).status_code == 200
     s = c.get("/api/status?name=x").json()
-    assert seen == [(720, 1280, {"*": "me"})] * 2 and s["series"] == [{"id": "x", "title": "Last Bell"}] and s["left"] == 2 and len(s["cast"]) == 3
+    assert seen == [(720, 1280, {"*": "me"})] * 2 and s["series"] == [{"id": "x", "title": "Last Bell"}] and s["left"] == 2 and s["cast"] == []  # Fake never ran, so nobody is invented yet

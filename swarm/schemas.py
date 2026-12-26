@@ -11,6 +11,8 @@ Pose = Literal["stand", "stance", "guard", "point", "slump", "reach", "punch", "
 Camera = Literal["dolly_in", "dolly_out", "pan_left", "pan_right", "whip_pan", "dutch_tilt", "impact_shake"]
 Location = Literal["rooftop", "street", "classroom", "corridor", "alley", "forest", "bedroom"]
 Angle = Literal["eye", "low", "high"]
+Predicate = Literal["status", "injury", "has", "lost", "knows", "relationship", "location"]
+Genre = Literal["action", "fantasy", "thriller", "comedy", "romance", "drama", "horror", "slice of life"]
 Sfx = Literal["none", "impact", "whoosh", "heartbeat", "wind"]
 
 
@@ -32,7 +34,12 @@ class CharacterSheet(Strict):
     model: str
     voice: str
     outfit: str = ""
+    look: str = ""  # one plain sentence for the painter, the same in every panel
     traits: list[str] = []
+    gender: Literal["he", "she", "they"] = "they"
+    want: str = ""
+    talks: str = ""
+    tint: dict[str, str] = {}  # {"hair": "#rrggbb", "top": "#rrggbb"}; empty keeps the model's own colours
 
 
 class Fact(Strict):

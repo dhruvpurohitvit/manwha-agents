@@ -2,7 +2,7 @@
 use: gritty   # gritty or clean
 gritty:
   look: >-
-    Raw, brutal street-fight manhwa. Hardened adult faces: gaunt cheeks, sharp heavy jaw, deep-set narrow eyes under a dark brow shadow, small cold irises,
+    Raw, brutal street-fight manhwa. Hardened adult faces: gaunt cheeks, sharp heavy jaw, deep-set narrow eyes under a dark brow shadow, small dark irises and pupils always clearly drawn,
     tired eye bags, tense neck tendons, veins, sweat, a small scar and scraped skin. Rough scratchy black ink lines, thick outlines, dense cross-hatching on face,
     neck and clothes, large areas of solid black shadow, messy hair in sharp strands, worn creased fabric. Muted dirty colours, one hard light, grimy concrete and rust.
   avoid: No text, no letters, no speech bubbles, no smooth glossy skin, no neon glow, no cute or pretty faces, no plastic 3D look.
@@ -15,7 +15,7 @@ gritty:
     calm: dead cold stare, mouth closed
     angry: furious, brows crushed down, teeth clenched
     smug: cruel crooked smirk
-    shocked: eyes wide with shock, pupils tiny
+    shocked: eyes wide with shock, pupils small
     sad: exhausted, looking down, jaw tight
     determined: grim, jaw set
     afraid: terrified, eyes wide, cold sweat

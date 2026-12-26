@@ -1,10 +1,12 @@
 title: Last Bell
+genre: action
 logline: A bullied student wakes up strong, but the night that changed him has been erased from everyone's memory.
 style: [sharp ink, two-tone shadow, rim light, limited palette]
 characters:
-  - {id: jin,  name: Jin,  role: protagonist, model: HairSample_Male,    voice: neutral_protagonist, outfit: charcoal hoodie, traits: [quiet, stubborn, protective]}
-  - {id: min,  name: Min,  role: antagonist,  model: Sakurada_Fumiriya,  voice: gravelly_antagonist, outfit: school vest and orange tie, traits: [proud, cruel, scared of losing face]}
-  - {id: hana, name: Hana, role: ally,        model: Sendagaya_Shino,    voice: soft_female, outfit: school uniform with blue bow, traits: [observant, honest]}
+  - {id: jin, gender: he, want: the truth about the rooftop, talks: 'few words, blunt',  name: Jin,  role: protagonist, model: HairSample_Male,    voice: neutral_protagonist, look: a young Korean man with short black hair, outfit: dark charcoal hoodie, traits: [quiet, stubborn, protective]}
+  - {id: min, gender: he, want: everyone to stay afraid of him, talks: 'mocking, never apologises',  name: Min,  role: antagonist,  model: Sakurada_Fumiriya,  voice: gravelly_antagonist, look: a young Korean man with ash-blond hair, outfit: 'white shirt, navy vest and orange tie', traits: [proud, cruel, scared of losing face]}
+  - {id: hana, gender: she, want: someone to believe her, talks: 'careful, asks questions', name: Hana, role: ally,        model: Sendagaya_Shino,    voice: soft_female, look: a young Korean woman with long dark navy-blue hair, outfit: 'white shirt, navy vest and blue bow tie', traits: [observant, honest]}
+world: a modern Korean city
 locations: [rooftop, street, classroom, corridor, alley, forest, bedroom]
 facts:
   - {subject: jin,  predicate: knows,      object: "he was beaten on the rooftop three nights ago", since: 1}

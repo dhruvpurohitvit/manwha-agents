@@ -32,8 +32,11 @@ class Toon3D:
         finally:
             t.cancel()
 
-    def draw(self, p: PanelBlueprint, w: int, h: int, out: Path) -> dict:
+    def draw(self, p: PanelBlueprint, w: int, h: int, out: Path, sheets: dict | None = None, world: str = "") -> dict:
         q = p.model_dump(include={"framing", "angle", "location", "mood", "cast", "speaker", "seed"}) | {"w": round(w * OVERSCAN / 2) * 2, "h": round(h * OVERSCAN / 2) * 2, "out": str(out.resolve())}
+        for c in q["cast"]:
+            if s := (sheets or {}).get(c["id"]):
+                c.update(model=s.model, tint=s.tint)
         with self.lock:
             if self.p is None or self.p.poll() is not None:
                 self._start()
@@ -64,7 +67,7 @@ class ComfyUI:
     def __init__(self, url: str = "http://127.0.0.1:8188"):
         self.url, self.flow = url, json.loads((ROOT / "workflows/comfy_panel_sdxl.json").read_text())
 
-    def draw(self, p: PanelBlueprint, w: int, h: int, out: Path, sheets: dict | None = None) -> dict:
+    def draw(self, p: PanelBlueprint, w: int, h: int, out: Path, sheets: dict | None = None, world: str = "") -> dict:
         g = copy.deepcopy(self.flow)
         who = "; ".join(f"{(sheets or {})[c.id].name if sheets and c.id in sheets else c.id}, {(sheets or {})[c.id].outfit if sheets and c.id in sheets else ''}, {c.emotion}, {c.pose}" for c in p.cast)
         g["6"]["inputs"]["text"] = f"{LOOK}, {p.framing} shot, {p.angle} angle, {p.location}, {p.mood} light, {who}, {p.action}"
@@ -208,21 +211,22 @@ class Painted:
     def __init__(self, gpu: bool = True):
         self.toon = Toon3D(gpu)
 
-    def words(self, p: PanelBlueprint, sheets: dict) -> str:
+    def words(self, p: PanelBlueprint, sheets: dict, world: str = "") -> str:
         st = style()
-        who = " and ".join(", ".join(x for x in (getattr(sheets.get(c.id), "outfit", ""), st["feel"].get(c.emotion, c.emotion)) if x) for c in p.cast)
+        who = " and ".join(", ".join(x for x in (getattr(sheets.get(c.id), "look", ""), getattr(sheets.get(c.id), "outfit", ""), st["feel"].get(c.emotion, c.emotion)) if x) for c in p.cast)
         return (f"Repaint this image as a finished panel of a Korean action manhwa. {'It shows ' + who + '. ' if who else ''}"
-                "Keep the exact pose, camera angle, hairstyle, hair colour, clothes, colours and composition. "
+                "Keep the exact pose, camera angle, hairstyle, hair colour and composition; paint the clothes as described. "
+                f"{'The place is a ' + p.location + ' in ' + world + ', painted to fit that world. ' if world else ''}"
                 f"{st['look']} Lighting: {st['light'].get(p.mood, p.mood)}. {st['avoid']}")
 
-    def draw(self, p: PanelBlueprint, w: int, h: int, out: Path, sheets: dict | None = None) -> dict:
-        art = self.toon.draw(p, w, h, out)
+    def draw(self, p: PanelBlueprint, w: int, h: int, out: Path, sheets: dict | None = None, world: str = "") -> dict:
+        art = self.toon.draw(p, w, h, out, sheets)
         L = art["layers"]
         src = flatten(L, "env", "ch")
         H, W = src.shape[:2]
         k = self.SIDE / max(W, H)
         size = (round(W * k / 16) * 16, round(H * k / 16) * 16)
-        im = PAINTER.edit(self.words(p, sheets or {}), [cv2.resize(src, size, interpolation=cv2.INTER_AREA)], p.seed)
+        im = PAINTER.edit(self.words(p, sheets or {}, world), [cv2.resize(src, size, interpolation=cv2.INTER_AREA)], p.seed)
         big = cv2.resize(im, (W, H), interpolation=cv2.INTER_LANCZOS4)
         new = {"bg": str(out / "paint_bg.png")}
         if "fx" in L:

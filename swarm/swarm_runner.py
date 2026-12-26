@@ -13,7 +13,7 @@ from .lettering import strip
 from .lore import Lore
 from .parallax_animator import animate
 from .schemas import Fact, PanelBlueprint, SegmentManifest, StoryStateHandoff, SwarmTask
-from .storyboard import Writer, write_segment
+from .storyboard import Writer, extract, write_segment
 from .voice_engine import Chatterbox, Registry, save, speak
 from .vram_mutex import Paused, VramMutex, release_memory, stop_leftovers
 
@@ -100,17 +100,25 @@ class Swarm:
 
     # ---- the agents ----
     def do_lore(self, t):
+        if not self.lore.characters():  # first clip of a new series
+            w = Writer(self.p.llm, self.p.ctx, self.p.gpu_slots > 0)
+            with self.gpu.use("board") if self.p.gpu_slots else contextlib.nullcontext():
+                self.lore.ensure_bible(w, t["payload"]["text"])
+        self.lore.bring_back(t["segment"], t["payload"]["text"])
         return self.lore.brief(t["segment"], t["payload"]["text"]), []
 
     def do_board(self, t):
         s = t["key"].split("/")[0]
         w = Writer(self.p.llm, self.p.ctx, self.p.gpu_slots > 0)
         panels, hand, stats = write_segment(w, self.b.result(f"{s}/lore"), t["payload"]["panels"], t["payload"]["seed"] * 100 + t["segment"], actions=self.art.gpu)
+        text = self.b.result(f"{s}/lore")["request"]
         self.lore.save_handoff(hand)
+        self.lore.remember(t["segment"], f"Decided by the author: {text}")
         self.lore.remember(t["segment"], hand.summary)
         for p in panels:
             if p.line:
                 self.lore.remember(t["segment"], f"{p.speaker}: {p.line}")
+        learned = self.lore.learn(t["segment"], extract(w, self.lore, t["segment"], panels, hand, stats["beats"], text))
         kids, checks = [], []
         for p in panels:
             k, d = f"{s}/p{p.index:03d}", p.model_dump()
@@ -120,7 +128,7 @@ class Swarm:
                      SwarmTask(key=f"{k}/check", kind="check", segment=t["segment"], payload={"panel": d}, needs=[f"{k}/move"], priority=7)]
             checks.append(f"{k}/check")
         kids.append(SwarmTask(key=f"{s}/join", kind="join", segment=t["segment"], payload={"panels": len(panels)}, needs=checks, priority=8))
-        return {"panels": [p.model_dump() for p in panels], "summary": hand.summary, "stats": stats}, kids
+        return {"panels": [p.model_dump() for p in panels], "summary": hand.summary, "learned": learned, "stats": stats}, kids
 
     def _dir(self, t) -> Path:
         d = self.dir / "work" / "/".join(t["key"].split("/")[:2])
@@ -131,7 +139,7 @@ class Swarm:
         p = PanelBlueprint(**t["payload"]["panel"])
         p.seed += 7919 * t["payload"].get("redo", 0)
         # One name per attempt: a slow, replaced worker can never overwrite newer art.
-        return self.art.draw(p, self.w, self.h, self._dir(t) / f"art-{t['token'][:8]}", **({"sheets": self.lore.characters()} if self.art.gpu else {})), []
+        return self.art.draw(p, self.w, self.h, self._dir(t) / f"art-{t['token'][:8]}", sheets=self.lore.characters(), world=self.lore.about()["world"]), []
 
     def do_voice(self, t):
         p = PanelBlueprint(**t["payload"]["panel"])
