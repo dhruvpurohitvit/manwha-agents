@@ -86,12 +86,14 @@ class Swarm:
         s = t["key"].split("/")[0]
         w = Writer(self.p.llm, self.p.ctx, self.p.gpu_slots > 0)
         panels, hand, stats = write_segment(w, self.b.result(f"{s}/lore"), t["payload"]["panels"], t["payload"]["seed"] * 100 + t["segment"], actions=self.art.gpu)
+        text = self.b.result(f"{s}/lore")["request"]
         self.lore.save_handoff(hand)
+        self.lore.remember(t["segment"], f"Decided by the author: {text}")
         self.lore.remember(t["segment"], hand.summary)
         for p in panels:
             if p.line:
                 self.lore.remember(t["segment"], f"{p.speaker}: {p.line}")
-        learned = self.lore.learn(t["segment"], extract(w, self.lore, t["segment"], panels, hand, stats["beats"]))
+        learned = self.lore.learn(t["segment"], extract(w, self.lore, t["segment"], panels, hand, stats["beats"], text))
         kids, checks = [], []
         for p in panels:
             k, d = f"{s}/p{p.index:03d}", p.model_dump()

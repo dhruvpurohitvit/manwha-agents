@@ -16,14 +16,14 @@ class Fake:
     def __init__(self, *out):
         self.out, self.asked = list(out), []
 
-    def ask(self, user, schema, seed, limit):
+    def ask(self, user, schema, seed, limit, heat=.75):
         gbnf(schema)
         self.asked.append(user)
         return self.out.pop(0)
 
 
 def person(name, gender, role):
-    return dict(name=name, gender=gender, role=role, trait="Careful", wants="To keep the plant", talks="Short and dry", hair="black", top="green")
+    return dict(name=name, gender=gender, role=role, job="Clerk", trait="Careful", wants="To keep the plant", talks="Short and dry", hair="black", top="green")
 
 
 BIBLE = dict(title="Leaf", genre="comedy", logline="Two rivals hide one plant.", questions=["Who sent the plant?", "Why does the boss hate plants?"],
@@ -76,11 +76,13 @@ def test_learning_over_time(lore):
 
 
 def test_a_death_needs_words_that_show_it(lore):
+    lore.learn(0, F("asha", "has", "The brass key"))
     h = StoryStateHandoff(segment=1, summary="Asha argues with Ravi about the plant.")
-    out = {"facts": [dict(subject="ravi", predicate="status", value="dead")], "answered": [2, 9], "question": ""}
-    r = extract(Fake(out), lore, 1, [], h, ["Asha hides the plant from Ravi."])
-    assert r["facts"] == [] and r["answered"] == ["Why does the boss hate plants?"]
-    assert extract(Fake(out), lore, 1, [], h, ["Ravi dies under the falling shelf."])["facts"]
+    form = dict(status={"asha": "alive", "bose": "missing", "ravi": "dead"}, items={"x": "no longer"}, new=[dict(subject="ravi", predicate="knows", value="Asha took the plant")], answered=[2, 9], question="")
+    r = extract(Fake(form), lore, 1, [], h, ["Asha hides the dead plant."])
+    assert [f["predicate"] for f in r["facts"]] == ["lost", "knows"] and r["answered"] == ["Why does the boss hate plants?"]
+    r = extract(Fake(form), lore, 1, [], h, ["The shelf falls."], "The shelf kills Ravi.")
+    assert r["facts"][0] == dict(subject="ravi", predicate="status", value="dead")
 
 
 def test_dead_people_stay_out_and_comedy_has_no_punch(lore):

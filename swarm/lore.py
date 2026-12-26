@@ -92,12 +92,10 @@ class Lore:
             model = pool[len(cast) % len(pool)]
             if model in free:
                 free.remove(model)
-            role = c["role"] if c["role"] != "rival" else "antagonist"
-            v = VOICES[c["gender"], role]
-            same = [x for (g, _), x in VOICES.items() if g == c["gender"] and x not in voices]
-            v = v if v not in voices else same[0] if same else v
+            v = VOICES[c["gender"], c["role"]]
+            v = next((x for x in [v] + [x for (g, _), x in VOICES.items() if g == c["gender"]] if x not in voices), v)
             voices.add(v)
-            cast.append(dict(id=cid, name=c["name"].strip(), gender=c["gender"], role=c["role"], traits=[c["trait"].strip()], want=c["wants"].strip(), talks=c["talks"].strip(), voice=v, model=model,
+            cast.append(dict(id=cid, name=c["name"].strip(), gender=c["gender"], role=c["role"], traits=[c["job"].strip(), c["trait"].strip()], want=c["wants"].strip(), talks=c["talks"].strip(), voice=v, model=model,
                              outfit=f"{c['top']} top", tint={"hair": HAIR[c["hair"]], "top": TOP[c["top"]]}))
         if len(cast) < 2:
             raise ValueError("the invented cast was not usable")

@@ -34,7 +34,7 @@ def run(mode: str, seed: int) -> None:
         note = []
         if n > 5 and any(c.id == "tomas" for p in panels for c in p.cast):
             note.append("dead character acts or speaks")
-        if n > 8 and re.search(r"\b(ha[sd]|have|holds?|holding|uses?|using|inserts?|turns?|turning|with|pulls? out|grips?|clutch\w*|slides?|takes?|hands?) [^.!?]{0,25}\b(silver )?key\b", text, re.I) and not re.search(r"\b(lost|no|without|gone|missing|sank|sea|don't|never)\b", text, re.I):
+        if n > 8 and re.search(r"\b(ha[sd]|have|holds?|holding|uses?|using|inserts?|turns?|turning|with|pulls? out|grips?|clutch\w*|slides?|takes?|hands?) [^.!?]{0,25}\b(silver )?key\b", text, re.I) and not re.search(r"\b(lost|loses?|no|without|gone|missing|sank|sea|don't|never)\b", text, re.I):
             note.append("lost key is used")
         if n == 20 and not re.search(r"\b(father|dad|daughter)\b", text, re.I):
             note.append("secret forgotten at the end")
@@ -42,9 +42,10 @@ def run(mode: str, seed: int) -> None:
             bad[x] += 1
         l.save_handoff(h)
         if ours:
+            l.remember(n, f"Decided by the author: {req}")
             l.remember(n, h.summary)
             [l.remember(n, x) for x in lines]
-            note.append(f"learned {l.learn(n, extract(w, l, n, panels, h, st['beats']))}")
+            note.append(f"learned {l.learn(n, extract(w, l, n, panels, h, st['beats'], req))}")
         else:
             rolling = w.ask(f"Summary so far: {rolling or 'none'}\nNew events: {' '.join(st['beats'])} {h.summary}\n\nRewrite one summary of the whole story so far, most important facts first.", _obj(summary={"type": "string", "minLength": 60, "maxLength": 600}), n, 260)["summary"]
         print(f"{n:2} {' / '.join(st['beats'])}\n   {' | '.join(lines)}\n   {note}", flush=True)
@@ -61,7 +62,7 @@ def read(*premises: str) -> None:
         l.save_handoff(h)
         l.remember(n, h.summary)
         print(f"\nCLIP {n}: {st['beats']}\nSUMMARY {h.summary}", *[f"  {p.framing:6} {'+'.join(c.id for c in p.cast):14} {p.cast[0].emotion:10} {p.line}" for p in panels], sep="\n")
-        print("LEARNED", l.learn(n, extract(w, l, n, panels, h, st["beats"])), flush=True)
+        print("LEARNED", l.learn(n, extract(w, l, n, panels, h, st["beats"], q)), flush=True)
     print(w.usage)
 
 
