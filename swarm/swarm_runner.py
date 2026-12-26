@@ -123,7 +123,7 @@ class Swarm:
         for p in panels:
             k, d = f"{s}/p{p.index:03d}", p.model_dump()
             kids += [SwarmTask(key=f"{k}/art", kind="art", segment=t["segment"], payload={"panel": d}, priority=5, gpu=self.art.gpu),
-                     SwarmTask(key=f"{k}/voice", kind="voice", segment=t["segment"], payload={"panel": d}, priority=5, gpu=bool(self.clone)),
+                     SwarmTask(key=f"{k}/voice", kind="voice", segment=t["segment"], payload={"panel": d}, priority=5),
                      SwarmTask(key=f"{k}/move", kind="move", segment=t["segment"], payload={"panel": d, "last": len(panels) - 1}, needs=[f"{k}/art", f"{k}/voice"], priority=6),
                      SwarmTask(key=f"{k}/check", kind="check", segment=t["segment"], payload={"panel": d}, needs=[f"{k}/move"], priority=7)]
             checks.append(f"{k}/check")

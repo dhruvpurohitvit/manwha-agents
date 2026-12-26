@@ -21,7 +21,7 @@ The first setup downloads about 2 GB. `bear` opens the studio in your browser.
 ```bash
 bear setup --paint
 ```
-After that, new series are painted automatically. The look is set in `config/style_presets.yaml`: `gritty` or `clean`. Add `--art toon3d` for the faster 3D look.
+After that, new series are painted automatically (start one with `--project new-name`). The look is set in `config/style_presets.yaml`: `gritty` or `clean`. Add `--art toon3d` for the faster 3D look.
 
 ## Use it from the terminal
 ```bash

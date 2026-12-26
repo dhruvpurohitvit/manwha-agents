@@ -12,20 +12,34 @@ def fetch(url: str, to: Path) -> None:
         return
     to.parent.mkdir(parents=True, exist_ok=True)
     tmp = to.with_suffix(to.suffix + ".part")
-    with httpx.stream("GET", url, follow_redirects=True, timeout=60) as r, open(tmp, "wb") as f:
-        r.raise_for_status()
-        want, h = r.headers.get("content-length"), hashlib.sha256()
-        for b in r.iter_bytes(1 << 20):
-            f.write(b)
+    h, have = hashlib.sha256(), tmp.stat().st_size if tmp.is_file() else 0  # a broken download carries on where it stopped
+    with httpx.stream("GET", url, follow_redirects=True, timeout=60, headers={"Range": f"bytes={have}-"} if have else {}) as r:
+        if r.status_code != 416:  # 416: every byte is already here
+            r.raise_for_status()
+            with open(tmp, "ab" if r.status_code == 206 else "wb") as f:
+                for b in r.iter_bytes(1 << 20):
+                    f.write(b)
+    with open(tmp, "rb") as f:
+        while b := f.read(1 << 20):
             h.update(b)
-    if want and "content-encoding" not in r.headers and tmp.stat().st_size != int(want):
-        raise RuntimeError(f"incomplete download: {to.name}")
     known = json.loads((ROOT / "config/checksums.json").read_text())
     if known.get(to.relative_to(MODELS).as_posix()) != h.hexdigest():
         tmp.unlink()
         raise RuntimeError(f"{to.name} is not the file Bear was tested with; it was deleted")
     tmp.replace(to)
     print(f"  {to.name}  {to.stat().st_size / 2**20:.0f} MB")
+
+
+def unpack(pack: Path, to: Path) -> None:
+    """Unpacked beside its final place first, so a stopped install is never mistaken for a finished one."""
+    if to.is_dir():
+        return
+    tmp = to.with_name(to.name + ".part")
+    shutil.rmtree(tmp, ignore_errors=True)
+    shutil.unpack_archive(pack, tmp, **({} if pack.name.endswith(".zip") else {"filter": "data"}))
+    for exe in tmp.rglob("*-server"):  # zip files forget which file is a program
+        exe.chmod(0o755)
+    tmp.replace(to)
 
 
 def setup(a) -> None:
@@ -39,8 +53,7 @@ def setup(a) -> None:
     name = m["llama"]["files"]["win" if sys.platform == "win32" else "mac" if sys.platform == "darwin" else "linux" if p.gpu_slots else "linux-cpu"]
     pack = MODELS / "packs" / name
     fetch(f"https://github.com/ggml-org/llama.cpp/releases/download/{tag}/{name}", pack)
-    if not (MODELS / "llama" / name).is_dir():
-        shutil.unpack_archive(pack, MODELS / "llama" / name, **({} if name.endswith(".zip") else {"filter": "data"}))
+    unpack(pack, MODELS / "llama" / name)
     if a.clone:
         c = m["chatterbox"]
         for f in ["tokenizer.json"] + [f"onnx/{k}_{c['dtype']}.onnx{s}" for k in ("speech_encoder", "embed_tokens", "language_model", "conditional_decoder") for s in ("", "_data")]:
@@ -54,10 +67,7 @@ def setup(a) -> None:
             sys.exit("painted art is set up for Windows and Linux only")
         pack = MODELS / "packs" / name
         fetch(f"https://github.com/leejet/stable-diffusion.cpp/releases/download/{c['tag']}/{name}", pack)
-        if not (MODELS / "painter/engine").is_dir():
-            shutil.unpack_archive(pack, MODELS / "painter/engine")
-            if exe := next((MODELS / "painter/engine").rglob("sd-server"), None):
-                exe.chmod(0o755)
+        unpack(pack, MODELS / "painter/engine")
     if a.depth or a.paint:
         fetch(hf(m["depth"]["repo"], m["depth"]["file"]), MODELS / "depth" / Path(m["depth"]["file"]).name)
 

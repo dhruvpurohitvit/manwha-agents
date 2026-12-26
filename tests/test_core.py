@@ -244,3 +244,36 @@ def test_new_story_starts_on_a_computer_with_a_card(tmp_path):
         assert brief["cast"] and s.gpu.loads == ["board"]
     finally:
         s.gpu.close()
+
+
+def test_download_carries_on_and_must_match(tmp_path, monkeypatch):
+    import hashlib, http.server, json
+    from swarm import __main__ as m
+    data, asked = os.urandom(300_000), []
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            r = self.headers.get("Range")
+            asked.append(r)
+            at = int(r[6:-1]) if r else 0
+            self.send_response(206 if r else 200)
+            self.send_header("Content-Length", str(len(data) - at))
+            self.end_headers()
+            self.wfile.write(data[at:])
+
+        def log_message(self, *a):
+            pass
+    s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config/checksums.json").write_text(json.dumps({"a.bin": hashlib.sha256(data).hexdigest(), "b.bin": "0"}))
+    monkeypatch.setattr(m, "ROOT", tmp_path)
+    monkeypatch.setattr(m, "MODELS", tmp_path)
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1")
+    (tmp_path / "a.bin.part").write_bytes(data[:100_000])
+    m.fetch(f"http://127.0.0.1:{s.server_port}/", tmp_path / "a.bin")
+    assert (tmp_path / "a.bin").read_bytes() == data and asked == ["bytes=100000-"]
+    with pytest.raises(RuntimeError):
+        m.fetch(f"http://127.0.0.1:{s.server_port}/", tmp_path / "b.bin")
+    assert not (tmp_path / "b.bin").exists() and not (tmp_path / "b.bin.part").exists()
+    s.shutdown()
