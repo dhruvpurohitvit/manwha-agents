@@ -117,6 +117,15 @@ class Blackboard:
                 c.execute("UPDATE tasks SET status='ready',attempts=0,payload=?,result=NULL WHERE key=?", (json.dumps({**json.loads(r[0]), **patch}, sort_keys=True), k))
             c.execute("INSERT INTO log VALUES(?,?,?,?)", (time.time(), t["key"], "redo", ",".join(keys)))
 
+    def give_back(self, t: dict | None = None) -> None:
+        """Paused before starting, or the owner program is gone: the task is ready at once and no attempt is used up."""
+        q, a = ("", ()) if t is None else (" AND key=? AND token=?", (t["key"], t["token"]))
+        self.con.execute("UPDATE tasks SET status='ready',token=NULL,attempts=MAX(0,attempts-1) WHERE status='leased'" + q, a)
+
+    def waiting(self, kind: str) -> bool:
+        return bool(self.con.execute("""SELECT 1 FROM tasks t WHERE kind=? AND (status='leased' OR status='ready' AND not_before<=? AND NOT EXISTS(
+            SELECT 1 FROM needs n LEFT JOIN tasks d ON d.key=n.need WHERE n.task=t.key AND COALESCE(d.status,'')<>'done')) LIMIT 1""", (kind, time.time())).fetchone())
+
     def revive(self) -> int:
         """`bear resume`: give dead tasks another chance."""
         return self.con.execute("UPDATE tasks SET status='ready',attempts=0,not_before=0 WHERE status='dead'").rowcount

@@ -3,7 +3,7 @@ from __future__ import annotations
 import math, subprocess
 from pathlib import Path
 import cv2, numpy as np
-from . import MODELS
+from . import MODELS, read_image, write_image
 from .lettering import bubble, sound_word
 from .schemas import PanelBlueprint
 
@@ -34,9 +34,7 @@ def camera(kind: str, t: float, sec: float) -> tuple[float, float, float, float]
 
 
 def load(path) -> np.ndarray:
-    im = cv2.imread(str(path), cv2.IMREAD_UNCHANGED)
-    if im is None:
-        raise FileNotFoundError(path)
+    im = read_image(path)
     if im.shape[2] == 3:
         im = np.dstack([im, np.full(im.shape[:2], 255, np.uint8)])
     im = im.astype(np.float32) / 255
@@ -47,7 +45,7 @@ def load(path) -> np.ndarray:
 def split_flat(path, out: Path) -> dict[str, np.ndarray]:
     """For ordinary pictures: estimate depth, lift out the near part, and fill the hole behind it."""
     import onnxruntime as ort
-    im = cv2.imread(str(path))
+    im = read_image(path)[..., :3]
     h, w = im.shape[:2]
     m = MODELS / "depth/model_quantized.onnx"
     if not m.is_file():
@@ -66,7 +64,7 @@ def split_flat(path, out: Path) -> dict[str, np.ndarray]:
     hole = cv2.dilate((a > .05).astype(np.uint8), np.ones((9, 9)))
     small = cv2.inpaint(cv2.resize(im, None, fx=.5, fy=.5), cv2.resize(hole, None, fx=.5, fy=.5, interpolation=cv2.INTER_NEAREST), 5, cv2.INPAINT_TELEA)
     back = np.where(hole[..., None] > 0, cv2.resize(small, (w, h)), im)
-    cv2.imwrite(str(out / "depth.png"), (d * 255).astype(np.uint8))
+    write_image(out / "depth.png", (d * 255).astype(np.uint8))
     o = np.ones((h, w, 1), np.float32)
     return {"bg": np.dstack([back.astype(np.float32) / 255, o]), "ch": np.dstack([im.astype(np.float32) / 255 * a[..., None], a[..., None]])}
 
@@ -116,7 +114,7 @@ def animate(p: PanelBlueprint, art: dict, out: Path, w: int, h: int, fps: int, f
     col = {"night": (1., .85, .5), "dusk": (.4, .7, 1.), "day": (1., 1., 1.), "menace": (.25, .3, 1.)}[p.mood]
     tmp = out.with_suffix(".tmp.mp4")
     ff = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{w}x{h}", "-r", str(fps), "-i", "-", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-g", str(fps), "-bf", "0", "-video_track_timescale", "90000", "-movflags", "+faststart", str(tmp)], stdin=subprocess.PIPE)
-    luma = []
+    luma, still = [], max(0, min(frames - 8, int(frames * .6)))  # bubble and impact are in, any fade is not
     try:
         for i in range(frames):
             t = i / max(1, frames - 1)
@@ -157,6 +155,8 @@ def animate(p: PanelBlueprint, art: dict, out: Path, w: int, h: int, fps: int, f
             if fade == "out" and i >= frames - 6:
                 f *= (frames - i) / 7
             f = (np.clip(f, 0, 1) * 255).astype(np.uint8)
+            if i == still:
+                write_image(out.with_suffix(".jpg"), f)
             luma.append(float(f[::8, ::8].mean()))
             ff.stdin.write(f.tobytes())
     finally:
@@ -165,4 +165,4 @@ def animate(p: PanelBlueprint, art: dict, out: Path, w: int, h: int, fps: int, f
     if code:
         raise RuntimeError("ffmpeg could not write the panel")
     tmp.replace(out)
-    return {"video": str(out), "frames": frames, "luma": round(float(np.mean(luma)), 1), "bubble": info, "faces": face_n}
+    return {"video": str(out), "still": str(out.with_suffix(".jpg")), "frames": frames, "luma": round(float(np.mean(luma)), 1), "bubble": info, "faces": face_n}

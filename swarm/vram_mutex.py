@@ -4,12 +4,54 @@ import contextlib, gc, os, sqlite3, sys, threading, time, uuid
 import psutil
 
 
+class Paused(RuntimeError):
+    pass
+
+
 def release_memory() -> None:
     gc.collect()
     torch = sys.modules.get("torch")  # only if some backend already loaded it
     if torch is not None and torch.cuda.is_available():
         torch.cuda.empty_cache()
         torch.cuda.ipc_collect()
+
+
+def _same(pid: int, born: float) -> psutil.Process | None:
+    """The process only if it is still the one we meant: numbers are reused."""
+    try:
+        p = psutil.Process(pid)
+        return p if abs(p.create_time() - born) < 1 and p.status() != psutil.STATUS_ZOMBIE else None
+    except psutil.Error:
+        return None
+
+
+def _children(db) -> sqlite3.Connection:
+    c = sqlite3.connect(str(db), timeout=30, isolation_level=None)
+    c.execute("CREATE TABLE IF NOT EXISTS children(pid INTEGER PRIMARY KEY, born REAL, exe TEXT, owner INTEGER, owner_born REAL)")
+    return c
+
+
+def remember_child(db, pid: int) -> None:
+    p = psutil.Process(pid)
+    with contextlib.closing(_children(db)) as c:
+        c.execute("REPLACE INTO children VALUES(?,?,?,?,?)", (pid, p.create_time(), p.exe(), os.getpid(), psutil.Process().create_time()))
+
+
+def stop_leftovers(db) -> int:
+    """If Bear was killed, its model server lives on and holds graphics memory. Stop it, and nothing else."""
+    n = 0
+    with contextlib.closing(_children(db)) as c:
+        for pid, born, exe, owner, owner_born in c.execute("SELECT * FROM children").fetchall():
+            if _same(owner, owner_born):
+                continue
+            p = _same(pid, born)
+            with contextlib.suppress(psutil.Error):
+                if p and p.exe() == exe:
+                    p.kill()
+                    p.wait(10)
+                    n += 1
+            c.execute("DELETE FROM children WHERE pid=? AND owner=?", (pid, owner))
+    return n
 
 
 class VramMutex:
@@ -30,12 +72,7 @@ class VramMutex:
             c.close()
 
     def _dead(self, pid: int, born: float, beat: float) -> bool:
-        try:
-            if abs(psutil.Process(pid).create_time() - born) > 1:
-                return True  # the number was reused by another program
-        except psutil.Error:
-            return True
-        return False  # alive but slow is still holding real GPU memory: never steal it
+        return _same(pid, born) is None  # alive but slow still holds real GPU memory: never steal it
 
     def _try(self, stage: str) -> tuple[int, str] | None:
         with self._con() as c:
@@ -56,11 +93,13 @@ class VramMutex:
             return c.execute("SELECT slot,stage,pid,beat FROM gpu_lease").fetchall()
 
     @contextlib.contextmanager
-    def lease(self, stage: str, timeout: float = 3600, unload=None):
+    def lease(self, stage: str, timeout: float = 3600, unload=None, stop: threading.Event | None = None):
         end, got = time.monotonic() + timeout, None
         while not (got := self._try(stage)):
+            if stop is not None and stop.is_set():
+                raise Paused(stage)
             if time.monotonic() > end:
-                raise TimeoutError(f"GPU still busy after {timeout:.0f}s: {self.holders()}")
+                raise TimeoutError(f"still in use by another Bear after {timeout:.0f}s: {self.holders()}")
             time.sleep(.05)
         slot, token = got
         stop = threading.Event()

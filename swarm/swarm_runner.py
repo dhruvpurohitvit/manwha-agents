@@ -1,11 +1,10 @@
 """Starts as many workers as the machine can feed and lets them pull work from the board."""
 from __future__ import annotations
-import contextlib, threading, time, traceback
+import contextlib, dataclasses, json, shutil, threading, time, traceback
 from pathlib import Path
-import cv2
 import soundfile as sf
 from PIL import Image
-from . import MODELS, ROOT, visual
+from . import MODELS, ROOT, read_image, visual
 from .blackboard import Blackboard, LostLease
 from .chapter_stitcher import build_segment, stitch
 from .critic import inspect
@@ -16,7 +15,7 @@ from .parallax_animator import animate
 from .schemas import Fact, PanelBlueprint, SegmentManifest, StoryStateHandoff, SwarmTask
 from .storyboard import Writer, write_segment
 from .voice_engine import Chatterbox, Registry, speak
-from .vram_mutex import VramMutex, release_memory
+from .vram_mutex import Paused, VramMutex, release_memory, stop_leftovers
 
 ROLE = {"lore": "Lorekeeper", "board": "Showrunner", "art": "Visual forager", "voice": "Voice", "move": "Animator", "check": "Critic", "join": "Assembler"}
 
@@ -25,20 +24,29 @@ class GpuStage:
     """The program holds the computer-wide GPU lease while it runs. Inside, a model stays loaded
     until a different stage needs the card, so 24 voice lines load the voice model once, not 24 times."""
 
-    def __init__(self, slots: int, multiplex: bool):
+    def __init__(self, slots: int, multiplex: bool, waiting):
         MODELS.mkdir(exist_ok=True)
-        self.slots, self.multiplex, self.now, self.lease = slots, multiplex, None, None
+        self.multiplex, self.waiting, self.now, self.lease = multiplex, waiting, None, None
         self.mutex, self.sem, self.lock = VramMutex(MODELS / "gpu.db", 1), threading.Semaphore(max(1, slots)), threading.Lock()
         self.unload = {"board": Writer.unload, "voice": Chatterbox.unload, "art": visual.PAINTER.stop}
         self.loads: list[str] = []
 
     @contextlib.contextmanager
-    def use(self, kind: str):
-        with self.sem:
+    def use(self, kind: str, stop: threading.Event):
+        while True:
+            self.sem.acquire()
+            # With one card, finish all waiting work of the loaded model before loading another.
+            if not (self.multiplex and self.now not in (None, kind) and self.waiting(self.now)):
+                break
+            self.sem.release()
+            if stop.wait(.05):
+                raise Paused(kind)
+        try:
             with self.lock:
                 if self.lease is None:
-                    self.lease = self.mutex.lease("bear")
-                    self.lease.__enter__()
+                    lease = self.mutex.lease("bear", stop=stop)
+                    lease.__enter__()  # kept only if it was really granted
+                    self.lease = lease
                 if self.now != kind:
                     if self.multiplex and self.now in self.unload:
                         self.unload[self.now]()
@@ -46,6 +54,8 @@ class GpuStage:
                     self.now = kind
                     self.loads.append(kind)
             yield
+        finally:
+            self.sem.release()
 
     def close(self):
         with self.lock:
@@ -58,14 +68,28 @@ class GpuStage:
 
 class Swarm:
     def __init__(self, project: Path, profile: Profile, size: tuple[int, int] | None = None, backend: str | None = None, clone: dict[str, str] | None = None, voices: Path | None = None, say=print):
-        self.dir, self.p, self.clone, self.say = Path(project), profile, clone or {}, say
+        self.dir, self.say = Path(project), say
         self.dir.mkdir(parents=True, exist_ok=True)
-        self.w, self.h = size or (profile.width, profile.height)
+        # A series keeps its size, speed, artist and voices, so later clips always join.
+        f = self.dir / "project.json"
+        old = json.loads(f.read_text(encoding="utf8")) if f.is_file() else {}
+        if old and size and list(size) != old["size"]:
+            say(f"  this series is {old['size'][0]}x{old['size'][1]}, so the new clips are too")
+        self.w, self.h = old.get("size") or size or (profile.width, profile.height)
+        if self.w % 2 or self.h % 2 or min(self.w, self.h) < 160:
+            raise ValueError("the size must be even numbers of at least 160, for example 720x1280")
+        self.p = profile = dataclasses.replace(profile, fps=old.get("fps", profile.fps))
+        self.clone, backend = old.get("clone", {}) if clone is None else clone, backend or old.get("art") or visual.best(profile.visual, profile.gpu_slots > 0)
+        tmp = f.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"size": [self.w, self.h], "fps": self.p.fps, "art": backend, "clone": self.clone}), encoding="utf8")
+        tmp.replace(f)
         self.b = Blackboard(self.dir / "board.db")
         self.lore = Lore(self.b)
-        self.gpu = GpuStage(profile.gpu_slots, profile.multiplex)
-        self.art, self.reg = visual.get(backend or profile.visual, profile.gpu_slots > 0), Registry(voices or ROOT / "voices")
-        self.stop = threading.Event()
+        self.gpu = GpuStage(profile.gpu_slots, profile.multiplex, self.b.waiting)
+        self.art, self.reg = visual.get(backend, profile.gpu_slots > 0), Registry(voices or ROOT / "voices")
+        if hasattr(self.art, "unload"):
+            self.gpu.unload["art"] = self.art.unload
+        self.stop, self.lock = threading.Event(), VramMutex(self.dir / "board.db")
 
     # ---- planning ----
     def request(self, segment: int, text: str, panels: int, seed: int = 1) -> None:
@@ -147,12 +171,7 @@ class Swarm:
         panels = [PanelBlueprint(**x) for x in self.b.result(f"{s}/board")["panels"]]
         mv = [self.b.result(k + "/move") for k in ks]
         m = build_segment(t["segment"], f"Part {t['segment']}", panels, [x["video"] for x in mv], [self.b.result(k + "/voice")["path"] for k in ks], [x["frames"] for x in mv], self.w, self.h, self.p.fps, self.dir / "clips" / s, [self.b.result(k + "/check") for k in ks])
-        shots = []
-        for x in mv:  # late frame: bubble and impact are fully in, any fade is not
-            c = cv2.VideoCapture(x["video"])
-            c.set(cv2.CAP_PROP_POS_FRAMES, max(0, min(x["frames"] - 8, int(x["frames"] * .6))))
-            shots.append(Image.fromarray(cv2.cvtColor(c.read()[1], cv2.COLOR_BGR2RGB)))
-            c.release()
+        shots = [Image.fromarray(read_image(x["still"])[..., ::-1]) for x in mv]
         strip(shots, [p.framing for p in panels], self.dir / "clips" / s / "strip.jpg")
         return {"manifest": str(self.dir / "clips" / s / "manifest.json"), "seconds": m.seconds}, []
 
@@ -167,41 +186,67 @@ class Swarm:
         try:
             fn = getattr(self, "do_" + t["kind"])
             if t["gpu"] and self.p.gpu_slots:
-                with self.gpu.use(t["kind"]):
+                with self.gpu.use(t["kind"], self.stop):
                     res, kids = fn(t)
             else:
                 res, kids = fn(t)
             if res is not None:
                 self.b.finish(t, res, kids)
                 self.say(f"  {ROLE[t['kind']]:<15} {t['key']}")
+                if t["kind"] == "join":
+                    self._tidy(t["key"].split("/")[0])
         except LostLease:
             pass
+        except Paused:
+            self.b.give_back(t)
         except Exception as e:
             how = self.b.fail(t, traceback.format_exc())
             self.say(f"  ! {t['key']} {how}: {type(e).__name__}: {e}")
         finally:
             stop.set()
 
+    def _tidy(self, s: str) -> None:
+        """A joined clip needs no panel files any more: they are about ten times its size."""
+        shutil.rmtree(self.dir / "work" / s, ignore_errors=True)
+
     def _worker(self, kinds):
         while not self.stop.is_set():
-            t = self.b.lease(kinds)
-            if t:
-                self._run(t)
-            else:
-                self.stop.wait(.15)
+            try:
+                t = self.b.lease(kinds)
+                if t:
+                    self._run(t)
+                    continue
+            except Exception as e:  # the board itself failed: keep the worker alive
+                self.say(f"  ! {type(e).__name__}: {e}")
+            self.stop.wait(.15)
 
     def run(self) -> bool:
-        pools = [(["art"], self.p.art_workers), (["voice"], 1), (["lore", "board"], 1), (["move", "check", "join"], self.p.cpu_workers)]
         self.stop.clear()
+        try:
+            hold = self.lock.lease("series", timeout=1)
+            hold.__enter__()
+        except TimeoutError:
+            raise RuntimeError("another Bear is already working on this series; your request was added to its list")
+        try:
+            return self._run_all()
+        finally:
+            hold.__exit__(None, None, None)
+
+    def _run_all(self) -> bool:
+        stop_leftovers(MODELS / "gpu.db")
+        self.b.give_back()  # only one program runs a series, so old leases belong to a program that was closed
+        for r in self.b.con.execute("SELECT key FROM tasks WHERE kind='join' AND status='done'").fetchall():
+            self._tidy(r["key"].split("/")[0])
+        pools = [(["art"], self.p.art_workers), (["voice"], 1), (["lore", "board"], 1), (["move", "check", "join"], self.p.cpu_workers)]
         ths = [threading.Thread(target=self._worker, args=(k,), daemon=True) for k, n in pools for _ in range(n)]
         [x.start() for x in ths]
         try:
             while not self.stop.is_set():
                 c = self.b.counts()
-                if not c.get("ready") and not c.get("leased"):
+                if not c.get("ready") and not c.get("leased") or self.b.stuck():
                     break
-                if self.b.stuck():
-                    break
+                if shutil.disk_usage(self.dir).free < 400 * 2**20:
+                    raise RuntimeError("the disk is almost full; free some space, then run `bear resume`")
                 time.sleep(.3)
         finally:
             self.stop.set()
@@ -210,7 +255,7 @@ class Swarm:
         return not self.b.dead()
 
     def manifests(self) -> list[SegmentManifest]:
-        return [SegmentManifest.model_validate_json(f.read_text()) for f in sorted((self.dir / "clips").glob("s*/manifest.json"))]
+        return [SegmentManifest.model_validate_json(f.read_text(encoding="utf8")) for f in sorted((self.dir / "clips").glob("s*/manifest.json"))]
 
     def episode(self, title: str) -> dict:
         return stitch(self.manifests(), self.dir / "episode.mp4", title)

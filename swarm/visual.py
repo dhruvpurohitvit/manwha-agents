@@ -1,17 +1,18 @@
 """Drawing engines behind one interface: a panel blueprint in, picture layers out."""
 from __future__ import annotations
-import atexit, base64, copy, hashlib, json, os, random, socket, subprocess, threading, time
+import atexit, base64, contextlib, copy, json, os, socket, subprocess, threading, time
 from pathlib import Path
 import cv2, httpx, numpy as np, yaml
 from . import MODELS, ROOT
 from .schemas import PanelBlueprint
+from .vram_mutex import remember_child
 
 OVERSCAN = 1.18  # extra picture around the frame, so the camera can move
 
 
 class Toon3D:
     """Poses 3D characters and inks them. No image model, and the face is the same by construction."""
-    name, gpu = "toon3d", False
+    name, gpu, patience = "toon3d", False, 180
 
     def __init__(self, gpu: bool = False):
         self.lock, self.p, self.use_gpu = threading.Lock(), None, gpu
@@ -19,8 +20,17 @@ class Toon3D:
     def _start(self):
         self.p = subprocess.Popen(["node", str(ROOT / "renderer/server.mjs")], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(ROOT / "renderer/service.log", "w"), text=True, encoding="utf8", env={**os.environ, "BEAR_GPU": "1" if self.use_gpu else "0"})
         atexit.register(self.close)
-        if not json.loads(self.p.stdout.readline() or "{}").get("ready"):
+        if not self._answer().get("ready"):
             raise RuntimeError("the drawing service did not start, see renderer/service.log")
+
+    def _answer(self) -> dict:
+        """A frozen browser is stopped, and the retry starts a fresh one."""
+        t = threading.Timer(self.patience, self.p.kill)
+        t.start()
+        try:
+            return json.loads(self.p.stdout.readline() or '{"ok":false,"error":"the drawing service stopped or froze"}')
+        finally:
+            t.cancel()
 
     def draw(self, p: PanelBlueprint, w: int, h: int, out: Path) -> dict:
         q = p.model_dump(include={"framing", "angle", "location", "mood", "cast", "speaker", "seed"}) | {"w": round(w * OVERSCAN / 2) * 2, "h": round(h * OVERSCAN / 2) * 2, "out": str(out.resolve())}
@@ -29,7 +39,7 @@ class Toon3D:
                 self._start()
             self.p.stdin.write(json.dumps(q) + "\n")
             self.p.stdin.flush()
-            r = json.loads(self.p.stdout.readline() or '{"ok":false,"error":"the drawing service stopped"}')
+            r = self._answer()
         if not r["ok"]:
             raise RuntimeError(r["error"])
         return {"layers": r["layers"], **r["meta"]}
@@ -62,19 +72,26 @@ class ComfyUI:
         k = (1024 * 1024 / (w * h)) ** .5
         g["5"]["inputs"].update(width=round(w * k / 64) * 64, height=round(h * k / 64) * 64)
         g["3"]["inputs"]["seed"] = p.seed
-        with httpx.Client(base_url=self.url, timeout=60) as c:
+        with httpx.Client(base_url=self.url, timeout=60, trust_env=False) as c:
             r = c.post("/prompt", json={"prompt": g})
-            r.raise_for_status()
+            if r.is_error:
+                raise RuntimeError(f"ComfyUI refused the panel: {r.text[:400]}")
             pid, end = r.json()["prompt_id"], time.time() + 900
             while not (hist := c.get(f"/history/{pid}").json().get(pid)):
                 if time.time() > end:
                     raise TimeoutError("ComfyUI took over 15 minutes")
                 time.sleep(.5)
-            img = next(i for o in hist["outputs"].values() for i in o.get("images", []))
+            img = next((i for o in hist.get("outputs", {}).values() for i in o.get("images", [])), None)
+            if not img:
+                raise RuntimeError(f"ComfyUI made no picture: {json.dumps(hist.get('status', {}))[:400]}")
             out.mkdir(parents=True, exist_ok=True)
             (out / "flat.png").write_bytes(c.get("/view", params=img).content)
-            c.post("/free", json={"unload_models": True, "free_memory": True})
         return {"layers": {"flat": str(out / "flat.png")}, "backend": self.name, "faces": [], "impact": None}
+
+    def unload(self) -> None:
+        """Called only when another stage needs the card, so the image model is not reloaded for every panel."""
+        with contextlib.suppress(httpx.HTTPError):
+            httpx.post(self.url + "/free", json={"unload_models": True, "free_memory": True}, timeout=30, trust_env=False)
 
 
 class Painter:
@@ -106,6 +123,7 @@ class Painter:
                 cmd += ["--max-vram", cap]
             with open(MODELS / "painter/server.log", "w") as log:
                 self.p = subprocess.Popen(cmd, stdout=log, stderr=log, env={**os.environ, "LD_LIBRARY_PATH": str(exe.parent)})
+            remember_child(MODELS / "gpu.db", self.p.pid)
             self.url, end = f"http://127.0.0.1:{port}", time.time() + 180
             while time.time() < end and self.p.poll() is None:
                 try:
@@ -232,6 +250,11 @@ class Painted:
     def close(self):
         self.toon.close()
         PAINTER.stop()
+
+
+def best(default: str, gpu: bool) -> str:
+    """Painted art when there is a graphics card and its model is installed, otherwise the 3D look."""
+    return "painted" if gpu and all(f.is_file() for f in Painter.files()) else default
 
 
 def get(name: str, gpu: bool = False):

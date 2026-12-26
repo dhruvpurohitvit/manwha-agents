@@ -45,6 +45,19 @@ def setup(a) -> None:
         c = m["chatterbox"]
         for f in ["tokenizer.json"] + [f"onnx/{k}_{c['dtype']}.onnx{s}" for k in ("speech_encoder", "embed_tokens", "language_model", "conditional_decoder") for s in ("", "_data")]:
             fetch(hf(c["repo"], f), MODELS / "chatterbox" / f)
+    if a.paint:
+        c = m["painter"]
+        for f in c["files"].values():
+            fetch(hf(f["repo"], f["file"]), MODELS / "painter" / Path(f["file"]).name)
+        name = c["engine"].get("win" if sys.platform == "win32" else "linux")
+        if sys.platform == "darwin":
+            sys.exit("painted art is set up for Windows and Linux only")
+        pack = MODELS / "packs" / name
+        fetch(f"https://github.com/leejet/stable-diffusion.cpp/releases/download/{c['tag']}/{name}", pack)
+        if not (MODELS / "painter/engine").is_dir():
+            shutil.unpack_archive(pack, MODELS / "painter/engine")
+            if exe := next((MODELS / "painter/engine").rglob("sd-server"), None):
+                exe.chmod(0o755)
     if a.depth:
         fetch(hf(m["depth"]["repo"], m["depth"]["file"]), MODELS / "depth" / Path(m["depth"]["file"]).name)
 
@@ -52,7 +65,7 @@ def setup(a) -> None:
 def make(a) -> int:
     from .swarm_runner import Swarm
     d, clone = Path(a.project), dict(x.split("=", 1) for x in a.voice or [])
-    s = Swarm(d, probe(), tuple(map(int, a.size.split("x"))) if a.size else None, a.art, clone)
+    s = Swarm(d, probe(), tuple(map(int, a.size.split("x"))) if a.size else None, a.art, clone or None)
     s.lore.load_bible(a.bible)
     if a.cmd == "resume":
         s.b.revive()
@@ -80,6 +93,7 @@ def main() -> int:
     x = sub.add_parser("setup", help="download the free models once")
     x.add_argument("--clone", action="store_true")
     x.add_argument("--depth", action="store_true")
+    x.add_argument("--paint", action="store_true", help="painted manhwa art, 5.4 GB, needs a graphics card")
     for n, h in (("make", "write, draw, voice and join new clips; run it again to continue the story"), ("resume", "carry on after a stop or a failure")):
         x = sub.add_parser(n, help=h)
         if n == "make":
@@ -89,7 +103,7 @@ def main() -> int:
         x.add_argument("--project", default="projects/default")
         x.add_argument("--bible", default=str(ROOT / "config/series_bible.yaml"))
         x.add_argument("--size", help="for example 720x1280 for vertical")
-        x.add_argument("--art", choices=["toon3d", "comfyui"])
+        x.add_argument("--art", choices=["toon3d", "painted", "comfyui"])
         x.add_argument("--voice", action="append", metavar="ROLE=VOICE", help="use a saved clone, e.g. jin=me or *=me")
         x.add_argument("--seed", type=int, default=1)
     x = sub.add_parser("clone", help="save a voice you have permission to use")

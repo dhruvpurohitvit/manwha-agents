@@ -14,7 +14,7 @@ painter:       # repaints Bear's own 3D panels as manhwa. 5.4 GB on disk; weight
   optional: true
   licence: Apache-2.0
   tag: master-1307-0a45f1e
-  engine: {win: sd-master-0a45f1e-bin-win-vulkan-x64.zip, linux: sd-master-0a45f1e-bin-Linux-Ubuntu-24.04-x86_64.zip}
+  engine: {win: sd-master-0a45f1e-bin-win-vulkan-x64.zip, linux: sd-master-0a45f1e-bin-Linux-Ubuntu-24.04-x86_64-vulkan.zip}
   files:
     picture: {repo: unsloth/FLUX.2-klein-4B-GGUF, file: flux-2-klein-4b-Q4_K_M.gguf}
     words:   {repo: unsloth/Qwen3-4B-GGUF, file: Qwen3-4B-Q4_K_M.gguf}

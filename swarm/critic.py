@@ -1,6 +1,7 @@
 """Plain measurements, not opinions. Only a faulty panel is redone."""
 from __future__ import annotations
-import cv2, numpy as np, soundfile as sf
+import numpy as np, soundfile as sf
+from . import read_image
 from .chapter_stitcher import probe
 from .schemas import PanelBlueprint
 
@@ -16,7 +17,7 @@ def inspect(p: PanelBlueprint, art: dict, anim: dict, voice: dict, fps: int, abs
         bad.append(f"nearly white ({anim['luma']})")
     ch = art["layers"].get("ch")
     if ch and p.cast:
-        a = cv2.imread(ch, cv2.IMREAD_UNCHANGED)[..., 3]
+        a = read_image(ch)[..., 3]
         info["figure"] = round(float((a > 128).mean()), 3)
         if info["figure"] < .015:
             bad.append("the character is missing from the frame")
@@ -39,5 +40,5 @@ def inspect(p: PanelBlueprint, art: dict, anim: dict, voice: dict, fps: int, abs
     if gone := {c.id for c in p.cast} & absent:
         bad.append(f"continuity: {', '.join(gone)} cannot be here")
     # Faces from toon3d are the same 3D model every time. For image models no identity check is built yet, so say so.
-    info["identity"] = "same model file" if art.get("backend") == "toon3d" else "not checked"
+    info["identity"] = {"toon3d": "same model file", "painted": "painted over the same 3D model"}.get(art.get("backend"), "not checked")
     return {"panel": p.index, "ok": not bad, "problems": bad, **info}
