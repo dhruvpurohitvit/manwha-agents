@@ -23,6 +23,7 @@ def run(mode: str, seed: int) -> None:
     l.save_bible(BIBLE)
     rolling, bad = "", {"dead character acts or speaks": 0, "lost key is used": 0, "secret forgotten at the end": 0}
     for n, req in enumerate(CLIPS, 1):
+        l.bring_back(n, req)
         b = l.brief(n, req)
         if not ours:  # what most tools do: everybody available, and one summary that is rewritten each time
             b |= {"cast": [f"{c.id}: {c.name}, {c.gender}, {c.role}. {', '.join(c.traits)}. Wants {c.want}. Talks: {c.talks}." for c in l.characters().values()], "facts": [], "absent": [], "memories": [], "threads": BIBLE["threads"]}

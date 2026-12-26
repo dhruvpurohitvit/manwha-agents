@@ -80,6 +80,7 @@ class Swarm:
             w = Writer(self.p.llm, self.p.ctx, self.p.gpu_slots > 0)
             with self.gpu.use("board") if self.p.gpu_slots else contextlib.nullcontext():
                 self.lore.ensure_bible(w, t["payload"]["text"])
+        self.lore.bring_back(t["segment"], t["payload"]["text"])
         return self.lore.brief(t["segment"], t["payload"]["text"]), []
 
     def do_board(self, t):

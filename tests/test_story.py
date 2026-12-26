@@ -75,14 +75,20 @@ def test_learning_over_time(lore):
     assert lore.open_threads() == ["Why does the boss hate plants?", "Who has the key now?"]
 
 
-def test_a_death_needs_words_that_show_it(lore):
+def test_what_a_clip_may_change(lore):
     lore.learn(0, F("asha", "has", "The brass key"))
     h = StoryStateHandoff(segment=1, summary="Asha argues with Ravi about the plant.")
-    form = dict(status={"asha": "alive", "bose": "missing", "ravi": "dead"}, items={"x": "no longer"}, new=[dict(subject="ravi", predicate="knows", value="Asha took the plant")], answered=[2, 9], question="")
-    r = extract(Fake(form), lore, 1, [], h, ["Asha hides the dead plant."])
-    assert [f["predicate"] for f in r["facts"]] == ["lost", "knows"] and r["answered"] == ["Why does the boss hate plants?"]
-    r = extract(Fake(form), lore, 1, [], h, ["The shelf falls."], "The shelf kills Ravi.")
-    assert r["facts"][0] == dict(subject="ravi", predicate="status", value="dead")
+    form = lambda: dict(status={"asha": "dead", "bose": "missing", "ravi": "dead"}, items={"x": "no longer"}, new=[dict(subject="ravi", predicate="knows", value="Asha took the plant"), dict(subject="ravi", predicate="injury", value="Shock"), dict(subject="ravi", predicate="has", value="The secret")], answered=[2, 9], question="")
+    r = extract(Fake(form()), lore, 1, [], h, ["Asha hides the dead plant."])
+    assert [f["predicate"] for f in r["facts"]] == ["knows"] and r["answered"] == ["Why does the boss hate plants?"]
+    r = extract(Fake(form()), lore, 1, [], h, ["Asha dies. Ravi dies. Asha hands over the key."])  # the model may not kill the hero
+    assert [(f["subject"], f["predicate"]) for f in r["facts"]][:2] == [("ravi", "status"), ("asha", "lost")]
+    r = extract(Fake(form()), lore, 1, [], h, ["Rain."], "Asha loses the brass key. The shelf kills Ravi.")
+    lore.learn(1, r)
+    assert lore.absent(2) == {"ravi"} and lore.learn(2, F("bose", "has", "The brass key")) == []
+    assert "nobody has it" in lore.brief(3, "x")["facts"][0]
+    lore.bring_back(3, "Ravi comes back from the dead")
+    assert lore.absent(3) == set() and lore.absent(2) == {"ravi"}
 
 
 @pytest.mark.parametrize("text,dead", [("Viktor kills Tomas on the pier.", {"Tomas"}), ("Tomas is dead.", {"Tomas"}), ("Viktor wants to kill Tomas.", set()), ("Tomas almost dies.", set()), ("Mina sees Viktor's hands on the dead Tomas.", {"Tomas"}), ("The plant died. Tomas laughs.", set())])

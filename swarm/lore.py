@@ -31,6 +31,8 @@ def embed(text: str) -> bytes:
 
 
 class Lore:
+    FOR_GOOD = " for good, nobody has it"
+
     def __init__(self, board: Blackboard):
         self.b = board
         self._ext()
@@ -108,11 +110,13 @@ class Lore:
             s, p, v = f["subject"], f["predicate"], f["value"].strip(" .")
             if s not in cast or s in gone or not v or (p == "status" and v == "alive"):
                 continue
+            if p == "has" and any(f.predicate == "lost" and self.FOR_GOOD in f.object and words(f.object.replace((self.FOR_GOOD), "")) <= words(v) for f in self.facts(segment + 1)):
+                continue  # the author said it is gone
             if p == "injury" and v.lower() in ("none", "healed", "recovered"):
                 self.con.execute("UPDATE facts SET until=? WHERE subject=? AND predicate='injury' AND until IS NULL", (segment, s))
             elif p == "lost":
                 for r in self.con.execute("SELECT id,object FROM facts WHERE subject=? AND predicate='has' AND until IS NULL", (s,)).fetchall():
-                    if words(r["object"]) & words(v):
+                    if words(r["object"]) & words(v.replace(self.FOR_GOOD, "")):
                         self.con.execute("UPDATE facts SET until=? WHERE id=?", (segment, r["id"]))
                 self.add_fact(Fact(subject=s, predicate="lost", object=v, since=segment + 1))
             else:
@@ -126,6 +130,12 @@ class Lore:
         if (q := news["question"].strip()) and len(self.open_threads()) < 4 and not any(len(words(q) & words(o)) >= 3 for o in self.open_threads()):
             self.con.execute("INSERT OR IGNORE INTO threads(text,opened) VALUES(?,?)", (q, segment))
         return out
+
+    def bring_back(self, segment: int, request: str) -> None:
+        """The author may write that a dead or missing person returns."""
+        for i in self.absent(segment):
+            if re.search(rf"\b{self.characters()[i].name.split()[0]}\b\W+(?:\w+\W+){{0,2}}?(returns?|comes? back|is alive|survived|is found|wakes up)\b", request, re.I):
+                self.con.execute("UPDATE facts SET until=? WHERE subject=? AND predicate='status' AND until IS NULL", (segment - 1, i))
 
     def characters(self) -> dict[str, CharacterSheet]:
         return {r[0]: CharacterSheet.model_validate_json(r[1]) for r in self.con.execute("SELECT * FROM characters")}
@@ -182,7 +192,7 @@ class Lore:
         topic = words(request + " " + (prev.summary + " " + prev.last_line if prev else ""))
         now = [f for f in self.facts(segment) if f.subject in cast]
         # Wounds always count. After that: what this clip is about, then what is newest.
-        now.sort(key=lambda f: (f.predicate != "injury", -len(words(f"{f.subject} {f.object}") & topic), -f.since))
+        now.sort(key=lambda f: (f.predicate != "injury" and self.FOR_GOOD not in f.object, -len(words(f"{f.subject} {f.object}") & topic), -f.since))
         return {"segment": segment, "request": request[:600], "series": self.about(), "previous": prev.model_dump() if prev else None,
                 "cast": [f"{c.id}: {c.name}, {c.gender}, {c.role}. {', '.join(c.traits)}. Wants {c.want or 'peace'}. Talks: {c.talks or 'plainly'}." for c in cast.values()][:8],
                 "facts": [f"{f.subject} {f.predicate} {f.object}" for f in now][:10], "absent": [f"{f.subject} is {f.object}" for f in self.facts(segment) if f.predicate == "status" and f.object in GONE],
