@@ -1,0 +1,97 @@
+import re
+import pytest
+from swarm import ROOT
+from swarm.blackboard import Blackboard
+from swarm.lore import Lore
+from swarm.schemas import Fact, StoryStateHandoff
+from swarm.storyboard import Writer, beats_schema, extract, gbnf, tell, write_segment
+
+QUIET = {"facts": [], "answered": [], "question": ""}
+
+
+class Fake:
+    """Stands in for the model: returns prepared forms in order."""
+    kind, usage = "llama", {}
+
+    def __init__(self, *out):
+        self.out, self.asked = list(out), []
+
+    def ask(self, user, schema, seed, limit):
+        gbnf(schema)
+        self.asked.append(user)
+        return self.out.pop(0)
+
+
+def person(name, gender, role):
+    return dict(name=name, gender=gender, role=role, trait="Careful", wants="To keep the plant", talks="Short and dry", hair="black", top="green")
+
+
+BIBLE = dict(title="Leaf", genre="comedy", logline="Two rivals hide one plant.", questions=["Who sent the plant?", "Why does the boss hate plants?"],
+             cast=[person("Asha", "she", "protagonist"), person("Asha Two", "she", "ally"), person("Ravi", "he", "antagonist"), person("Mr. Bose", "he", "ally")])
+
+
+@pytest.fixture
+def lore(tmp_path):
+    l = Lore(Blackboard(tmp_path / "b.db"))
+    l.ensure_bible(Fake(BIBLE), "Two workers hide a plant")
+    return l
+
+
+def test_any_story_gets_its_own_cast(lore):
+    c = lore.characters()
+    assert set(c) == {"asha", "ravi", "bose"}  # two people cannot share one id
+    assert len({x.voice for x in c.values()}) == 3 and len({x.model for x in c.values()}) == 3
+    assert all((ROOT / f"renderer/models/{x.model}.vrm").is_file() and re.fullmatch("#[0-9a-f]{6}", x.tint["hair"]) for x in c.values())
+    assert lore.about()["title"] == "Leaf" and len(lore.open_threads()) == 2
+    lore.ensure_bible(Fake(), "something else")  # a second clip never asks again
+
+
+def test_no_model_uses_the_sample_series(tmp_path):
+    l = Lore(Blackboard(tmp_path / "b.db"))
+    l.ensure_bible(Writer("none"), "x")
+    assert "jin" in l.characters() and l.about()["title"] == "Last Bell"
+
+
+def F(s, p, v):
+    return {**QUIET, "facts": [dict(subject=s, predicate=p, value=v)]}
+
+
+def test_learning_over_time(lore):
+    now = lambda n: [f"{f.subject} {f.predicate} {f.object}" for f in lore.facts(n)]
+    lore.learn(1, F("asha", "has", "the brass key"))
+    assert lore.learn(2, F("asha", "has", "brass key")) == []  # known in other words
+    lore.learn(3, F("asha", "injury", "Broken wrist"))
+    assert "asha injury Broken wrist" in lore.brief(4, "x")["facts"][0]
+    lore.learn(5, F("asha", "injury", "healed"))
+    lore.learn(6, F("asha", "lost", "Brass key"))
+    assert "asha has the brass key" in now(6) and "asha has the brass key" not in now(7) and not any("injury" in x for x in now(6))
+    assert lore.learn(7, F("ghost", "has", "a map")) == []
+    lore.learn(8, F("ravi", "status", "dead"))
+    assert lore.absent(8) == set() and lore.absent(9) == {"ravi"}
+    assert lore.learn(9, F("ravi", "status", "alive")) == []
+    b = lore.brief(9, "Ravi walks in")
+    assert not any(c.startswith("ravi") for c in b["cast"]) and "ravi is dead" in tell(b)
+    lore.learn(9, {**QUIET, "answered": ["Who sent the plant?"], "question": "Who has the key now?"})
+    assert lore.open_threads() == ["Why does the boss hate plants?", "Who has the key now?"]
+
+
+def test_a_death_needs_words_that_show_it(lore):
+    h = StoryStateHandoff(segment=1, summary="Asha argues with Ravi about the plant.")
+    out = {"facts": [dict(subject="ravi", predicate="status", value="dead")], "answered": [2, 9], "question": ""}
+    r = extract(Fake(out), lore, 1, [], h, ["Asha hides the plant from Ravi."])
+    assert r["facts"] == [] and r["answered"] == ["Why does the boss hate plants?"]
+    assert extract(Fake(out), lore, 1, [], h, ["Ravi dies under the falling shelf."])["facts"]
+
+
+def test_dead_people_stay_out_and_comedy_has_no_punch(lore):
+    lore.add_fact(Fact(subject="ravi", predicate="status", object="dead", since=2))
+    P = lambda a, l="": dict(actor=a, feels="calm", pose="stand", line=l)
+    head = dict(beats=["Asha asks Ravi and Mr. Bose about the key."], summary="Asha asks about the key.", location="rooftop", mood="day")
+    w = Fake(head, dict(panels=[P("asha", "Where is it?"), P("bose", "Not here."), P("asha", "Liar."), P("bose"), P("asha", "Give it."), P("bose", "No.")]))
+    panels, _, _ = write_segment(w, lore.brief(2, "The key"), 6, 1)
+    assert not any(c.id == "ravi" for p in panels for c in p.cast) and not any(p.framing == "clash" for p in panels)
+
+
+def test_empty_lists_are_allowed_by_the_grammar():
+    g = gbnf({"type": "array", "items": {"enum": [1, 2]}, "minItems": 0, "maxItems": 2})
+    assert "root ::=" in g and ")? " in g and gbnf(beats_schema(1))

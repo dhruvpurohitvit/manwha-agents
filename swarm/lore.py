@@ -3,9 +3,21 @@ from __future__ import annotations
 import hashlib, re, sqlite3
 import numpy as np, sqlite_vec, yaml
 from .blackboard import Blackboard
+from . import ROOT
 from .schemas import CharacterSheet, Fact, StoryStateHandoff
 
 DIM = 384
+# Known 3D models: who they can play. Files that are not here can play anyone.
+MODELS_3D = {"HairSample_Male": "he", "Sakurada_Fumiriya": "he", "Darkness_Shibu": "he", "Sendagaya_Shibu": "he", "Vita": "he", "Sendagaya_Shino": "she", "HairSample_Female": "she", "Vivi": "she", "Victoria_Rubin": "she"}
+HAIR = {"black": "#23222e", "brown": "#6b4430", "blond": "#d8b878", "red": "#a8382c", "silver": "#c3cad8", "blue": "#3f5fa8", "white": "#e9e6ee", "pink": "#d68aa6"}
+TOP = {"black": "#2b2c38", "grey": "#6a7080", "navy": "#33456f", "red": "#a33a3a", "green": "#3f6f55", "white": "#e8e8ec", "purple": "#5c4686", "orange": "#c9722f"}
+VOICES = {("he", "protagonist"): "neutral_protagonist", ("he", "antagonist"): "gravelly_antagonist", ("he", "ally"): "energetic_sidekick", ("she", "protagonist"): "soft_female", ("she", "antagonist"): "soft_female", ("she", "ally"): "bright_female"}
+SINGLE = {"status", "injury", "location"}  # one value at a time; the rest can add up
+GONE = ("dead", "missing")
+
+
+def words(t: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z]{3,}", t.lower())} - {"the", "and", "his", "her", "that", "was", "with", "from", "their", "for"}
 
 
 def embed(text: str) -> bytes:
@@ -24,6 +36,7 @@ class Lore:
         self._ext()
         self.con.executescript(f"""
         CREATE TABLE IF NOT EXISTS characters(id TEXT PRIMARY KEY, sheet TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS about(k TEXT PRIMARY KEY, v TEXT);
         CREATE TABLE IF NOT EXISTS facts(id INTEGER PRIMARY KEY, subject TEXT, predicate TEXT, object TEXT, since INT, until INT, UNIQUE(subject,predicate,object,since));
         CREATE TABLE IF NOT EXISTS threads(id INTEGER PRIMARY KEY, text TEXT UNIQUE, opened INT, closed INT);
         CREATE TABLE IF NOT EXISTS handoffs(segment INTEGER PRIMARY KEY, body TEXT NOT NULL);
@@ -45,7 +58,12 @@ class Lore:
         return self._ext()
 
     def load_bible(self, path) -> None:
-        d = yaml.safe_load(open(path, encoding="utf8"))
+        with open(path, encoding="utf8") as f:
+            self.save_bible(yaml.safe_load(f))
+
+    def save_bible(self, d: dict) -> None:
+        for k in ("title", "logline", "genre"):
+            self.con.execute("INSERT OR IGNORE INTO about VALUES(?,?)", (k, str(d.get(k, ""))))
         for c in d["characters"]:
             s = CharacterSheet(**c)
             self.con.execute("INSERT OR IGNORE INTO characters VALUES(?,?)", (s.id, s.model_dump_json()))
@@ -53,6 +71,63 @@ class Lore:
             self.add_fact(Fact(**f))
         for t in d.get("threads", []):
             self.con.execute("INSERT OR IGNORE INTO threads(text,opened) VALUES(?,1)", (t,))
+
+    def about(self) -> dict:
+        return {"title": "Untitled", "logline": "", "genre": "drama"} | dict(self.con.execute("SELECT k,v FROM about WHERE v<>''").fetchall())
+
+    def ensure_bible(self, writer, premise: str) -> None:
+        """A series that has no cast yet gets one invented from the user's sentence. Without a model, the sample series."""
+        if self.characters():
+            return
+        if writer.kind == "template":
+            return self.load_bible(ROOT / "config/series_bible.yaml")
+        from .storyboard import invent
+        raw, cast, free, voices = invent(writer, premise), [], sorted(p.stem for p in (ROOT / "renderer/models").glob("*.vrm")), set()
+        for c in raw["cast"]:
+            cid = re.sub(r"[^a-z]", "", re.sub(r"^(mr|mrs|ms|dr|miss|sir|lady|lord|captain|professor)\b\.? *", "", c["name"].lower()).split(" ")[0])[:20]
+            if len(cid) < 2 or cid in {x["id"] for x in cast}:
+                continue
+            fits = [m for m in free if MODELS_3D.get(m, c["gender"]) == c["gender"]]
+            pool = fits or [m for m in MODELS_3D if MODELS_3D[m] == c["gender"] and (ROOT / f"renderer/models/{m}.vrm").is_file()]
+            model = pool[len(cast) % len(pool)]
+            if model in free:
+                free.remove(model)
+            role = c["role"] if c["role"] != "rival" else "antagonist"
+            v = VOICES[c["gender"], role]
+            same = [x for (g, _), x in VOICES.items() if g == c["gender"] and x not in voices]
+            v = v if v not in voices else same[0] if same else v
+            voices.add(v)
+            cast.append(dict(id=cid, name=c["name"].strip(), gender=c["gender"], role=c["role"], traits=[c["trait"].strip()], want=c["wants"].strip(), talks=c["talks"].strip(), voice=v, model=model,
+                             outfit=f"{c['top']} top", tint={"hair": HAIR[c["hair"]], "top": TOP[c["top"]]}))
+        if len(cast) < 2:
+            raise ValueError("the invented cast was not usable")
+        self.save_bible({**raw, "characters": cast, "threads": raw["questions"]})
+
+    def learn(self, segment: int, news: dict) -> list[str]:
+        """Code decides what becomes true. A death counts from the next clip, because this one shows it."""
+        cast, gone, out = self.characters(), self.absent(segment + 1), []
+        for f in news["facts"]:
+            s, p, v = f["subject"], f["predicate"], f["value"].strip(" .")
+            if s not in cast or s in gone or not v or (p == "status" and v == "alive"):
+                continue
+            if p == "injury" and v.lower() in ("none", "healed", "recovered"):
+                self.con.execute("UPDATE facts SET until=? WHERE subject=? AND predicate='injury' AND until IS NULL", (segment, s))
+            elif p == "lost":
+                for r in self.con.execute("SELECT id,object FROM facts WHERE subject=? AND predicate='has' AND until IS NULL", (s,)).fetchall():
+                    if words(r["object"]) & words(v):
+                        self.con.execute("UPDATE facts SET until=? WHERE id=?", (segment, r["id"]))
+                self.add_fact(Fact(subject=s, predicate="lost", object=v, since=segment + 1))
+            else:
+                old = [x.object for x in self.facts(segment + 1, [s]) if x.predicate == p]
+                if any(words(v) <= words(o) or len(words(v) & words(o)) >= 3 for o in old):
+                    continue  # already known in other words
+                self.add_fact(Fact(subject=s, predicate=p, object=v, since=segment + 1), replaces=p in SINGLE)
+            out.append(f"{s} {p} {v}")
+        for q in news["answered"]:
+            self.con.execute("UPDATE threads SET closed=? WHERE text=? AND closed IS NULL", (segment, q))
+        if (q := news["question"].strip()) and len(self.open_threads()) < 4 and not any(len(words(q) & words(o)) >= 3 for o in self.open_threads()):
+            self.con.execute("INSERT OR IGNORE INTO threads(text,opened) VALUES(?,?)", (q, segment))
+        return out
 
     def characters(self) -> dict[str, CharacterSheet]:
         return {r[0]: CharacterSheet.model_validate_json(r[1]) for r in self.con.execute("SELECT * FROM characters")}
@@ -69,7 +144,7 @@ class Lore:
         return [Fact(**dict(r)) for r in rows if who is None or r["subject"] in who]
 
     def absent(self, segment: int) -> set[str]:
-        return {f.subject for f in self.facts(segment) if f.predicate == "status" and f.object in ("dead", "missing")}
+        return {f.subject for f in self.facts(segment) if f.predicate == "status" and f.object in GONE}
 
     def remember(self, segment: int, text: str) -> None:
         self._ext()
@@ -106,8 +181,12 @@ class Lore:
         """The small, fixed-size packet a writer reads, whatever the length of the series."""
         prev, gone = self.handoff(segment - 1), self.absent(segment)
         cast = {k: c for k, c in self.characters().items() if k not in gone}
-        return {"segment": segment, "request": request[:600], "previous": prev.model_dump() if prev else None,
-                "cast": [f"{c.id}: {c.name}, {c.role}, {', '.join(c.traits)}, wears {c.outfit}" for c in cast.values()][:8],
-                "facts": [f"{f.subject} {f.predicate} {f.object}" for f in self.facts(segment, list(cast))][:12], "absent": sorted(gone),
-                "memories": [f"clip {s}: {t}"[:240] for s, t in self.recall(request + " " + (prev.summary if prev else ""))],
+        topic = words(request + " " + (prev.summary + " " + prev.last_line if prev else ""))
+        now = [f for f in self.facts(segment) if f.subject in cast]
+        # Wounds always count. After that: what this clip is about, then what is newest.
+        now.sort(key=lambda f: (f.predicate != "injury", -len(words(f"{f.subject} {f.object}") & topic), -f.since))
+        return {"segment": segment, "request": request[:600], "series": self.about(), "previous": prev.model_dump() if prev else None,
+                "cast": [f"{c.id}: {c.name}, {c.gender}, {c.role}. {', '.join(c.traits)}. Wants {c.want or 'peace'}. Talks: {c.talks or 'plainly'}." for c in cast.values()][:8],
+                "facts": [f"{f.subject} {f.predicate} {f.object}" for f in now][:10], "absent": [f"{f.subject} is {f.object}" for f in self.facts(segment) if f.predicate == "status" and f.object in GONE],
+                "memories": [f"clip {s}: {t}"[:200] for s, t in self.recall(request) if s < segment - 1][:3],
                 "threads": self.open_threads()[:4]}

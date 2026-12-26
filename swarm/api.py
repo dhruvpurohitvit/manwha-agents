@@ -50,7 +50,6 @@ def build(projects: Path = ROOT / "projects") -> FastAPI:
                 size = tuple(map(int, old.read_text().split("x")))
             s = Swarm(folder(name), prof, size, None, clone, say=lambda x: now["log"].append(x.strip()))
             old.write_text(f"{s.w}x{s.h}")
-            s.lore.load_bible(ROOT / "config/series_bible.yaml")
             plan(s)
             now["swarm"] = s
 
@@ -58,7 +57,7 @@ def build(projects: Path = ROOT / "projects") -> FastAPI:
                 try:
                     s.run()
                     if s.manifests():
-                        s.episode("Last Bell")
+                        s.episode(s.lore.about()["title"])
                 except Exception as e:
                     now["error"] = f"{type(e).__name__}: {e}"
             now["thread"] = threading.Thread(target=work, daemon=True)

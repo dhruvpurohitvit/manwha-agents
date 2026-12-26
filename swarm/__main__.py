@@ -53,7 +53,8 @@ def make(a) -> int:
     from .swarm_runner import Swarm
     d, clone = Path(a.project), dict(x.split("=", 1) for x in a.voice or [])
     s = Swarm(d, probe(), tuple(map(int, a.size.split("x"))) if a.size else None, a.art, clone)
-    s.lore.load_bible(a.bible)
+    if a.bible:
+        s.lore.load_bible(ROOT / "config/series_bible.yaml" if a.bible == "default" else a.bible)
     if a.cmd == "resume":
         s.b.revive()
     else:
@@ -65,7 +66,7 @@ def make(a) -> int:
     for x in s.b.dead():
         print("failed:", x["key"], (x["error"] or "").strip().splitlines()[-1:])
     if s.manifests():
-        e = s.episode(yaml.safe_load(open(a.bible, encoding="utf8"))["title"])
+        e = s.episode(s.lore.about()["title"])
         print(f"\n{e['file']}  {e['seconds']:.1f}s of video, made in {time.time() - t:.0f}s")
     return 0 if ok else 1
 
@@ -87,7 +88,7 @@ def main() -> int:
         x.add_argument("--clips", type=int, default=1)
         x.add_argument("--panels", type=int, default=24)
         x.add_argument("--project", default="projects/default")
-        x.add_argument("--bible", default=str(ROOT / "config/series_bible.yaml"))
+        x.add_argument("--bible", help="your own cast file, or: default. Without it Bear invents a cast from your sentence")
         x.add_argument("--size", help="for example 720x1280 for vertical")
         x.add_argument("--art", choices=["toon3d", "comfyui"])
         x.add_argument("--voice", action="append", metavar="ROLE=VOICE", help="use a saved clone, e.g. jin=me or *=me")

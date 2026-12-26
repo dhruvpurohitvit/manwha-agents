@@ -22,8 +22,11 @@ class Toon3D:
         if not json.loads(self.p.stdout.readline() or "{}").get("ready"):
             raise RuntimeError("the drawing service did not start, see renderer/service.log")
 
-    def draw(self, p: PanelBlueprint, w: int, h: int, out: Path) -> dict:
+    def draw(self, p: PanelBlueprint, w: int, h: int, out: Path, sheets: dict | None = None) -> dict:
         q = p.model_dump(include={"framing", "angle", "location", "mood", "cast", "speaker", "seed"}) | {"w": round(w * OVERSCAN / 2) * 2, "h": round(h * OVERSCAN / 2) * 2, "out": str(out.resolve())}
+        for c in q["cast"]:
+            if s := (sheets or {}).get(c["id"]):
+                c.update(model=s.model, tint=s.tint)
         with self.lock:
             if self.p is None or self.p.poll() is not None:
                 self._start()
