@@ -21,11 +21,11 @@ def wrap(d, text, font, width):
 
 
 def cost_map(alpha: np.ndarray, faces: list, w: int, h: int) -> np.ndarray:
-    """High where the picture matters: the figure, and above all the face."""
+    """High where the picture matters: the figure, and above all the face, with room above it for hair and the tail."""
     m = (alpha > 40).astype(np.float32)
     for x0, y0, x1, y1 in faces:
         px, py = (x1 - x0) * .12, (y1 - y0) * .1
-        m[max(0, int((y0 - py) * h)):max(0, int((y1 + py) * h)), max(0, int((x0 - px) * w)):max(0, int((x1 + px) * w))] = 9
+        m[max(0, int((y0 - 4.5 * py) * h)):max(0, int((y1 + py) * h)), max(0, int((x0 - px) * w)):max(0, int((x1 + px) * w))] = 9
     return m
 
 
@@ -63,12 +63,19 @@ def bubble(text: str, speaker: str, w: int, h: int, alpha: np.ndarray, faces: li
         tx, ty = ((face[0] + face[2]) / 2 * w * k, (face[1] * .3 + face[3] * .7) * h * k) if face else (cx, cy + ry * 1.5)
         a = math.atan2(ty - cy, tx - cx)
         reach = min(.42 * math.hypot(tx - cx, ty - cy) + .58 * math.hypot(rx * math.cos(a), ry * math.sin(a)), math.hypot(rx * math.cos(a), ry * math.sin(a)) + size * 1.6)
+        if face:  # the tail points at the speaker but never covers the face
+            hw, hh = (face[2] - face[0]) * .62 * w * k, (face[3] - face[1]) * .62 * h * k
+            ox, oy = abs(cx - (face[0] + face[2]) / 2 * w * k), abs(cy - (face[1] + face[3]) / 2 * h * k)
+            ux, uy = abs(math.cos(a)) + 1e-6, abs(math.sin(a)) + 1e-6
+            reach = min(reach, max((ox - hw) / ux, (oy - hh) / uy))
+        edge = 1 / math.hypot(math.cos(a) / rx, math.sin(a) / ry)  # where this direction leaves the bubble
+        reach = max(reach, edge * 1.1)
         r, n, pts = random.Random(seed), 46 if loud else 120, []
         for i in range(n + 1):
             b = a + .13 + i / n * (2 * math.pi - .26)
             z = (.9 if i % 2 else 1.06 + r.random() * .15) if loud else 1
             pts.append((cx + math.cos(b) * rx * z, cy + math.sin(b) * ry * z))
-        pts.append((cx + math.cos(a) * max(reach, max(rx, ry) * .6), cy + math.sin(a) * max(reach, max(rx, ry) * .6)))
+        pts.append((cx + math.cos(a) * reach, cy + math.sin(a) * reach))
         d.polygon(pts, fill="white")
         d.line(pts + pts[:2], fill="#0d0b18", width=max(3, size // 9), joint="curve")
     for i, l in enumerate(lines):
