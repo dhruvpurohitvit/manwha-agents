@@ -56,11 +56,7 @@ def split_flat(path, out: Path) -> dict[str, np.ndarray]:
     d = s.run(None, {s.get_inputs()[0].name: x})[0].squeeze()
     d = cv2.resize((d - d.min()) / (np.ptp(d) + 1e-6), (w, h))
     t, _ = cv2.threshold((d * 255).astype(np.uint8), 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-    mask = np.where(d * 255 > t, cv2.GC_PR_FGD, cv2.GC_PR_BGD).astype(np.uint8)
-    k = 640 / max(h, w)  # GrabCut sharpens the depth edge along real outlines
-    sm, mm = cv2.resize(im, None, fx=k, fy=k), cv2.resize(mask, None, fx=k, fy=k, interpolation=cv2.INTER_NEAREST)
-    cv2.grabCut(sm, mm, None, np.zeros((1, 65)), np.zeros((1, 65)), 3, cv2.GC_INIT_WITH_MASK)
-    a = cv2.GaussianBlur(cv2.resize(np.isin(mm, (1, 3)).astype(np.float32), (w, h)), (0, 0), 1.2)
+    a = cv2.GaussianBlur((d * 255 > t).astype(np.float32), (0, 0), 1.2)  # no colour step: black ink and heavy shadow confuse it
     hole = cv2.dilate((a > .05).astype(np.uint8), np.ones((9, 9)))
     small = cv2.inpaint(cv2.resize(im, None, fx=.5, fy=.5), cv2.resize(hole, None, fx=.5, fy=.5, interpolation=cv2.INTER_NEAREST), 5, cv2.INPAINT_TELEA)
     back = np.where(hole[..., None] > 0, cv2.resize(small, (w, h)), im)

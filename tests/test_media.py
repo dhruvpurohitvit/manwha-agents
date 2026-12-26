@@ -162,3 +162,14 @@ def test_painted_panels_keep_the_figure_as_its_own_layer(tmp_path, monkeypatch):
     assert all(s[0] % 16 == 0 and s[1] % 16 == 0 for _, s in asked) and visual.style()["feel"]["angry"] in asked[0][0]
     mouth = cv2.imread(r["layers"]["ch_open"], cv2.IMREAD_UNCHANGED)
     assert 0 < (cv2.absdiff(mouth, ch).max(axis=2) > 12).mean() < .1  # only the mouth differs
+
+
+def test_a_painting_that_moved_the_figure_is_noticed():
+    import cv2, numpy as np
+    from swarm.visual import lines_up
+    a = np.zeros((360, 640), np.uint8)
+    cv2.ellipse(a, (320, 200), (70, 120), 0, 0, 360, 255, -1)
+    good, moved = np.full((360, 640, 3), 200, np.uint8), np.full((360, 640, 3), 200, np.uint8)
+    cv2.ellipse(good, (320, 200), (70, 120), 0, 0, 360, (20, 20, 20), 4)
+    cv2.ellipse(moved, (250, 230), (120, 190), 0, 0, 360, (20, 20, 20), 4)
+    assert lines_up(good, a) and not lines_up(moved, a)

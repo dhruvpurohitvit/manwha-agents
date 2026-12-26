@@ -58,7 +58,7 @@ def setup(a) -> None:
             shutil.unpack_archive(pack, MODELS / "painter/engine")
             if exe := next((MODELS / "painter/engine").rglob("sd-server"), None):
                 exe.chmod(0o755)
-    if a.depth:
+    if a.depth or a.paint:
         fetch(hf(m["depth"]["repo"], m["depth"]["file"]), MODELS / "depth" / Path(m["depth"]["file"]).name)
 
 

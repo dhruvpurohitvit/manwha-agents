@@ -1,9 +1,9 @@
 """Drawing engines behind one interface: a panel blueprint in, picture layers out."""
 from __future__ import annotations
-import atexit, base64, contextlib, copy, json, os, socket, subprocess, threading, time
+import atexit, base64, contextlib, copy, json, os, re, socket, subprocess, threading, time
 from pathlib import Path
 import cv2, httpx, numpy as np, yaml
-from . import MODELS, ROOT
+from . import MODELS, ROOT, read_image, write_image
 from .schemas import PanelBlueprint
 from .vram_mutex import remember_child
 
@@ -192,14 +192,41 @@ def grade(im: np.ndarray, g: dict, seed: int) -> np.ndarray:
     return (np.clip(x, 0, 1) * 255).round().astype(np.uint8)
 
 
+def elsewhere(world: str) -> bool:
+    return bool(world) and not re.search(r"\b(modern|present|today|contemporary|city|20[0-4]\d)", world.lower())
+
+
+def over_image(im: np.ndarray, layer: str) -> np.ndarray:
+    x = read_image(layer).astype(np.float32)
+    a = x[..., 3:] / 255
+    return (im * (1 - a) + x[..., :3] * a).round().astype(np.uint8)
+
+
 def flatten(layers: dict, *names: str) -> np.ndarray:
-    im = cv2.imread(layers["bg"], cv2.IMREAD_COLOR).astype(np.float32)
+    im = read_image(layers["bg"])[..., :3]
     for n in names:
         if n in layers:
-            x = cv2.imread(layers[n], cv2.IMREAD_UNCHANGED).astype(np.float32)
-            a = x[..., 3:] / 255
-            im = im * (1 - a) + x[..., :3] * a
-    return im.round().astype(np.uint8)
+            im = over_image(im, layers[n])
+    return im
+
+
+def lines_up(im: np.ndarray, a: np.ndarray) -> bool:
+    """Did the painter keep the figure where the 3D scene put it? Its outline must meet more ink there than beside it."""
+    k = 480 / max(a.shape)
+    a = cv2.resize(a, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
+    grey = cv2.cvtColor(cv2.resize(im, a.shape[::-1], interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY)
+    ink = cv2.dilate((cv2.Canny(cv2.GaussianBlur(grey, (0, 0), 1), 60, 150) > 0).astype(np.float32), np.ones((3, 3)))
+    line = cv2.morphologyEx((a > 128).astype(np.uint8), cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8))
+    ys, xs = np.nonzero(line[2:-2, 2:-2])
+    if len(xs) < 20:
+        return True
+
+    def hit(dx: float, dy: float) -> float:
+        x, y = xs + 2 + round(dx), ys + 2 + round(dy)
+        ok = (x >= 0) & (x < a.shape[1]) & (y >= 0) & (y < a.shape[0])
+        return float(ink[y[ok], x[ok]].mean()) if ok.any() else 0
+    beside = np.mean([hit(r * np.cos(t), r * np.sin(t)) for r in (14, 24) for t in np.arange(8) * np.pi / 4])
+    return hit(0, 0) > 1.05 * beside
 
 
 PEOPLE = ["There are no people in it.", "There is exactly one person in it, no other head or face.", "There are exactly two people in it, no other head or face."]
@@ -218,45 +245,54 @@ class Painted:
         st = style()
         who = " and ".join(", ".join(x for x in (getattr(sheets.get(c.id), "look", ""), getattr(sheets.get(c.id), "outfit", ""), st["feel"].get(c.emotion, c.emotion)) if x) for c in p.cast)
         return (f"Repaint this image as a finished panel of a Korean action manhwa. {'It shows ' + who + '. ' if who else ''}{PEOPLE[len(p.cast)]} "
-                "Keep the exact pose, camera angle, hairstyle, hair colour and composition; paint the clothes as described. "
-                f"{'The place is a ' + p.location + ' in ' + world + ', painted to fit that world. ' if world else ''}"
+                "Do not zoom or crop: every person stays exactly the same size, in the same place and pose, seen from the same camera angle. Keep the hairstyle and hair colour; paint the clothes as described. "
+                f"{'Replace the blurred background with a detailed ' + p.location + ' that belongs in ' + world + '. ' if elsewhere(world) else ''}"
                 f"{st['face'] + ' ' if p.framing in ('close', 'medium') and p.cast else ''}{st['look']} Lighting: {st['light'].get(p.mood, p.mood)}. {st['avoid']}")
 
     def draw(self, p: PanelBlueprint, w: int, h: int, out: Path, sheets: dict | None = None, world: str = "") -> dict:
         art = self.toon.draw(p, w, h, out, sheets)
         L = art["layers"]
         src = flatten(L, "env", "ch")
+        if elsewhere(world):  # the 3D places are modern; keep only their light and let the painter build the real one
+            soft = flatten(L, "env")
+            soft = cv2.GaussianBlur(soft, (0, 0), max(soft.shape) / 60)
+            src = over_image(soft, L["ch"]) if "ch" in L else soft
         H, W = src.shape[:2]
         k = self.SIDE / max(W, H)
         size = (round(W * k / 16) * 16, round(H * k / 16) * 16)
-        im = PAINTER.edit(self.words(p, sheets or {}, world), [cv2.resize(src, size, interpolation=cv2.INTER_AREA)], p.seed)
+        a = read_image(L["ch"])[..., 3] if "ch" in L else None
+        for again in range(2):
+            im = PAINTER.edit(self.words(p, sheets or {}, world), [cv2.resize(src, size, interpolation=cv2.INTER_AREA)], p.seed + again)
+            if fits := a is None or lines_up(im, a):
+                break
         big = cv2.resize(im, (W, H), interpolation=cv2.INTER_LANCZOS4)
         new = {"bg": str(out / "paint_bg.png")}
         if "fx" in L:
             new["fx"] = L["fx"]
         back, g = big, style().get("grade")
         done = lambda x: grade(x, g, p.seed) if g else x  # after all painting, so every layer gets the same finish
-        if "ch" in L:
-            a = cv2.imread(L["ch"], cv2.IMREAD_UNCHANGED)[..., 3]
+        if "ch" in L and fits:  # otherwise the 3D outline is of no use
             cut = cv2.GaussianBlur(cv2.dilate(a, np.ones((3, 3), np.uint8)), (0, 0), 1)
             new["ch"] = str(out / "paint_ch.png")
-            cv2.imwrite(new["ch"], np.dstack([done(big), cut]))
-            hole = (cv2.dilate(a, np.ones((13, 13), np.uint8)) > 8).astype(np.uint8)
+            write_image(new["ch"], np.dstack([done(big), cut]))
+            hole = (cv2.dilate(a, np.ones((5, 5), np.uint8)) > 8).astype(np.uint8)
             q = 384 / max(W, H)  # only a thin edge of this is ever seen, when the camera moves
             fill = cv2.inpaint(cv2.resize(big, None, fx=q, fy=q, interpolation=cv2.INTER_AREA), cv2.resize(hole, None, fx=q, fy=q, interpolation=cv2.INTER_NEAREST), 4, cv2.INPAINT_TELEA)
-            m = cv2.GaussianBlur(hole.astype(np.float32), (0, 0), 3)[..., None]
+            m = cv2.GaussianBlur(hole.astype(np.float32), (0, 0), 1.5)[..., None]
             back = (big * (1 - m) + cv2.resize(fill, (W, H), interpolation=cv2.INTER_CUBIC) * m).round().astype(np.uint8)
             for n, say in (("ch_open", "the mouth is open, speaking"), ("ch_blink", "the eyes are closed")):
                 if n in L and (n != "ch_open" or p.line):
                     new[n] = self._face(big, cut, L["ch"], L[n], say, p.seed, out / f"paint_{n}.png", done)
             new = {n: f for n, f in new.items() if f}
-        cv2.imwrite(new["bg"], done(back))
-        return {**art, "layers": new, "backend": self.name}
+        write_image(new["bg"], done(back))
+        if not fits and (MODELS / "depth/model_quantized.onnx").is_file():
+            new = {"flat": new["bg"]}  # the animator finds the figure from depth instead
+        return {**art, "layers": new, "backend": self.name, "whole": not fits, **({} if fits else {"faces": [], "impact": None})}
 
     @staticmethod
     def _face(big, cut, plain, other, say, seed, to, done) -> str | None:
         """Repaint just the face with the mouth open or the eyes shut, and keep only the part that changed in 3D."""
-        d = cv2.absdiff(cv2.imread(plain, cv2.IMREAD_UNCHANGED), cv2.imread(other, cv2.IMREAD_UNCHANGED)).max(axis=2)
+        d = cv2.absdiff(read_image(plain), read_image(other)).max(axis=2)
         ys, xs = np.where(d > 24)
         H, W = d.shape
         if len(xs) < 40 or np.ptp(xs) < W * .012:  # too small to see
@@ -271,7 +307,7 @@ class Painted:
         m = cv2.GaussianBlur(m.astype(np.float32), (0, 0), r / 2)[..., None]
         full = big.copy()
         full[y:y + s, x:x + s] = (crop * (1 - m) + im * m).round().astype(np.uint8)
-        cv2.imwrite(str(to), np.dstack([done(full), cut]))
+        write_image(str(to), np.dstack([done(full), cut]))
         return str(to)
 
     def close(self):
