@@ -4,14 +4,23 @@ permissions: {contents: read}
 jobs:
   paint:
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
-    strategy:
-      fail-fast: false
-      matrix:
-        run: [klein p000 a, klein p001 a, klein p002 a, klein p004 a, klein p004 b, klein p002 b, animagine p000 0.5, animagine p001 0.5, animagine p002 0.6, animagine p004 0.5, animagine p004 0.65, animagine p004 0.8]
+    timeout-minutes: 60
+    strategy: {fail-fast: false, matrix: {group: [jin, min, hana, duo]}}
     steps:
       - uses: actions/checkout@v4
-      - run: bash lab/paint.sh ${{ matrix.run }}
-      - run: echo "N=$(echo '${{ matrix.run }}' | tr ' ' '-')" >> $GITHUB_ENV
+      - run: bash lab2/paint.sh ${{ matrix.group }}
       - uses: actions/upload-artifact@v4
-        with: {name: "${{ env.N }}", path: out/}
+        if: always()
+        with: {name: "${{ matrix.group }}", path: out/}
+  collect:  # saves the pictures to the throw-away branch lab-out
+    needs: paint
+    if: always()
+    runs-on: ubuntu-24.04
+    permissions: {contents: write}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {path: res, merge-multiple: true}
+      - run: |
+          git config user.name "Dhruv Purohit"; git config user.email "197873531+dhruvpurohitvit@users.noreply.github.com"
+          git checkout --orphan lab-out; git reset -q; git add -f res; git commit -qm "Painting test results"; git push -qf origin lab-out
