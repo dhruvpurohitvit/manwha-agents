@@ -1,6 +1,6 @@
 """The studio page and its small local API. Only this computer can reach it."""
 from __future__ import annotations
-import re, tempfile, threading
+import json, re, shutil, tempfile, threading
 from collections import deque
 from pathlib import Path
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
@@ -17,12 +17,19 @@ class Order(BaseModel):
     clips: int = Field(1, ge=1, le=60)
     panels: int = Field(12, ge=3, le=30)
     vertical: bool = False
+    title: str = Field("", max_length=60)
     voice: str = Field("", pattern=r"^([a-z][a-z0-9_]{0,23})?$")
 
 
-def build(projects: Path = ROOT / "projects") -> FastAPI:
+def build(projects: Path = ROOT / "projects", voice_dir: Path | None = None) -> FastAPI:
     app, prof, lock = FastAPI(docs_url=None, redoc_url=None, openapi_url=None), probe(), threading.Lock()
     now: dict = {"name": None, "swarm": None, "thread": None, "log": deque(maxlen=60), "error": ""}
+    voices, boards = Registry(voice_dir) if voice_dir else Registry(), {}
+
+    def saved(name: str) -> dict:
+        """What a series must keep between runs: its title, picture size and voice."""
+        f = folder(name) / "series.json"
+        return json.loads(f.read_text(encoding="utf8")) if f.is_file() else {}
 
     def folder(name: str) -> Path:
         if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,39}", name):
@@ -34,22 +41,26 @@ def build(projects: Path = ROOT / "projects") -> FastAPI:
         # A website open in the same browser must not be able to drive Bear.
         if q.headers.get("host", "").split(":")[0] not in ("127.0.0.1", "localhost") or (q.method != "GET" and q.headers.get("x-bear") != "1"):
             return JSONResponse({"detail": "local use only"}, 403)
-        return await go(q)
+        a = await go(q)
+        a.headers["X-Frame-Options"] = "DENY"
+        return a
 
     def busy() -> bool:
         return bool(now["thread"] and now["thread"].is_alive())
 
-    def launch(name: str, size, clone, plan):
+    def launch(name: str, plan, want: dict | None = None):
         with lock:
             if busy():
-                raise HTTPException(409, "Bear is already working on something")
+                raise HTTPException(409, "Bear is already working. Pause it first.")
+            d, old = folder(name), saved(name)
+            # The size is fixed by the first clip, because clips of one series are joined without re-encoding.
+            cfg = {"title": name.replace("-", " ").title(), "size": [prof.width, prof.height], "voice": "", **(want or {}), **{k: old[k] for k in ("title", "size") if k in old}}
+            if want is None:
+                cfg |= old
             now.update(name=name, error="")
             now["log"].clear()
-            old = folder(name) / "size.txt"  # every clip of a series must share one size
-            if old.is_file():
-                size = tuple(map(int, old.read_text().split("x")))
-            s = Swarm(folder(name), prof, size, None, clone, say=lambda x: now["log"].append(x.strip()))
-            old.write_text(f"{s.w}x{s.h}")
+            s = Swarm(d, prof, tuple(cfg["size"]), None, {"*": cfg["voice"]} if cfg["voice"] else {}, say=lambda x: now["log"].append(x.strip()))
+            (d / "series.json").write_text(json.dumps(cfg), encoding="utf8")
             s.lore.load_bible(ROOT / "config/series_bible.yaml")
             plan(s)
             now["swarm"] = s
@@ -58,7 +69,7 @@ def build(projects: Path = ROOT / "projects") -> FastAPI:
                 try:
                     s.run()
                     if s.manifests():
-                        s.episode("Last Bell")
+                        s.episode(cfg["title"])
                 except Exception as e:
                     now["error"] = f"{type(e).__name__}: {e}"
             now["thread"] = threading.Thread(target=work, daemon=True)
@@ -74,12 +85,15 @@ def build(projects: Path = ROOT / "projects") -> FastAPI:
             last = s.b.con.execute("SELECT COALESCE(MAX(segment),0) FROM tasks").fetchone()[0]
             for i in range(o.clips):
                 s.request(last + 1 + i, o.story, o.panels)
-        launch(name, (720, 1280) if o.vertical else (prof.width, prof.height), {"*": o.voice} if o.voice else {}, plan)
+        want = {"size": [720, 1280] if o.vertical else [prof.width, prof.height], "voice": o.voice}
+        launch(name, plan, want | ({"title": o.title} if o.title else {}))
         return {"ok": True}
 
     @app.post("/api/{name}/resume")
     def resume(name: str):
-        launch(name, None, {}, lambda s: s.b.revive())
+        if not (folder(name) / "board.db").is_file():
+            raise HTTPException(404, "There is nothing to resume yet")
+        launch(name, lambda s: s.b.revive())
         return {"ok": True}
 
     @app.post("/api/stop")
@@ -97,30 +111,53 @@ def build(projects: Path = ROOT / "projects") -> FastAPI:
             f = Path(d) / "in.wav"
             f.write_bytes(data)
             try:
-                Registry().enroll(id, str(f), speaker, "permission confirmed in the studio")
+                voices.enroll(id, str(f), speaker, "permission confirmed in the studio")
             except Exception as e:
                 raise HTTPException(400, str(e))
         return {"ok": True}
 
+    @app.delete("/api/voices/{vid}")
+    def forget(vid: str):
+        d = voices.root / vid
+        if not re.fullmatch(r"[a-z][a-z0-9_]{0,23}", vid) or not (d / "voice.json").is_file():
+            raise HTTPException(404, "No such voice")
+        shutil.rmtree(d)
+        return {"ok": True}
+
     @app.get("/api/status")
     def status(name: str = "my-series"):
-        d, out = folder(name), {"busy": busy(), "project": now["name"], "error": now["error"], "log": list(now["log"])[-12:], "tier": prof.tier.value, "gpu": prof.gpu_name,
-            "voices": sorted(p.name for p in (ROOT / "voices").glob("*") if (p / "voice.json").is_file()), "roles": {}, "clips": [], "facts": [], "threads": [], "failed": []}
-        if not (d / "board.db").is_file():
+        d, cfg = folder(name), saved(name)
+        names = sorted(p.parent.name for p in projects.glob("*/board.db"))
+        out = {"busy": busy(), "project": now["name"], "error": now["error"], "log": list(now["log"])[-12:], "tier": prof.tier.value, "gpu": prof.gpu_name,
+               "series": [{"id": n, "title": saved(n).get("title", n.replace("-", " ").title())} for n in names], "size": cfg.get("size"), "voice": cfg.get("voice", ""),
+               "voices": sorted(p.parent.name for p in voices.root.glob("*/voice.json")), "roles": [{"role": r, "done": 0, "total": 0, "doing": []} for r in ROLE.values()],
+               "clips": [], "cast": [], "facts": [], "threads": [], "failed": [], "left": 0, "episode": 0}
+        if name not in names:
             return out
-        s = now["swarm"] if now["name"] == name else None
         from .blackboard import Blackboard
         from .lore import Lore
-        b = s.b if s else Blackboard(d / "board.db")
+        b = now["swarm"].b if now["swarm"] and now["name"] == name else boards.setdefault(name, Blackboard(d / "board.db"))
+        at = {k: i for i, k in enumerate(ROLE)}
         for r in b.con.execute("SELECT kind,status,COUNT(*) n FROM tasks GROUP BY kind,status"):
-            out["roles"].setdefault(ROLE[r["kind"]], {})[r["status"]] = r["n"]
-        lore = s.lore if s else Lore(b)
+            x = out["roles"][at[r["kind"]]]
+            x["total"] += r["n"]
+            x["done"] += r["n"] * (r["status"] == "done")
+            out["left"] += r["n"] * (r["status"] in ("ready", "leased"))
+        if out["busy"] and now["name"] == name:
+            for r in b.con.execute("SELECT kind,segment,key FROM tasks WHERE status='leased' ORDER BY started"):
+                p = re.search(r"/p(\d+)/", r["key"])
+                out["roles"][at[r["kind"]]]["doing"].append({"part": r["segment"], "panel": int(p[1]) + 1 if p else 0})
+        lore = Lore(b)
         n = b.con.execute("SELECT COALESCE(MAX(segment),1) FROM tasks").fetchone()[0]
-        out["facts"] = [f"{f.subject.title()} {f.predicate} {f.object}" for f in lore.facts(n)][:20]
-        out["threads"], out["failed"] = lore.open_threads(), [x["key"] for x in b.dead()]
+        cast = lore.characters()
+        out["cast"] = [{"id": c.id, "name": c.name, "role": c.role, "traits": c.traits, "outfit": c.outfit} for c in cast.values()]
+        out["facts"] = [{"who": cast[f.subject].name if f.subject in cast else f.subject.title(), "what": f"{f.predicate} {f.object}", "since": f.since} for f in lore.facts(n)][:40]
+        out["threads"], out["failed"] = lore.open_threads(), [{"key": x["key"], "why": (x["error"] or "").strip().splitlines()[-1:]} for x in b.dead()]
+        start = 0.0
         for p in sorted((d / "clips").glob("s*/manifest.json")):
-            h = lore.handoff(int(p.parent.name[1:]))
-            out["clips"].append({"id": p.parent.name, "summary": h.summary if h else ""})
+            m, h = json.loads(p.read_text()), lore.handoff(int(p.parent.name[1:]))
+            out["clips"].append({"id": p.parent.name, "summary": h.summary if h else "", "start": round(start, 2), "seconds": round(m["frames"] / m["fps"], 1)})
+            start += m["frames"] / m["fps"]
         out["episode"] = int((d / "episode.mp4").stat().st_mtime) if (d / "episode.mp4").is_file() else 0
         return out
 
