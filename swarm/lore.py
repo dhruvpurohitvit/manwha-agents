@@ -134,8 +134,9 @@ class Lore:
         elif len(cid) < 2:  # a name in another alphabet
             cid = "person_" + "abcdefgh"[len(cast)]
         used = {x.look.split(" and ", 1)[-1] for x in cast}
-        if c["mark"] in used:
-            c["mark"] = next(m for m in MARK if m not in used and m != "none")
+        no = used | ({m for m in MARK if "beard" in m} if c["gender"] == "she" or c["age"] in ("child", "teenage") else set())
+        if c["mark"] in no:
+            c["mark"] = next((m for m in MARK if m not in no and m != "none"), "none")
         wears = whole(c["wears"], 60)
         worn = next((k for k in re.findall("[a-z]+", wears.lower()) if k in TOP), None)
         age = {"child": "child", "teenage": "teen"}.get(c["age"], "adult")

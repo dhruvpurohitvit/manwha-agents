@@ -4,7 +4,7 @@ from swarm import ROOT
 from swarm.blackboard import Blackboard
 from swarm.lore import Lore
 from swarm.schemas import Fact, StoryStateHandoff
-from swarm.storyboard import Writer, beats_schema, extract, finish_panel, gbnf, shown, tell, write_segment
+from swarm.storyboard import Writer, beats_schema, extract, finish_panel, gbnf, people, shown, stage, tell, write_segment
 
 QUIET = {"facts": [], "answered": [], "question": ""}
 
@@ -178,3 +178,9 @@ def test_a_clip_does_not_stay_in_one_set_or_all_red(lore):
     brief["series"]["genre"] = "action"
     panels, _, _ = write_segment(f, brief, 12, 1)
     assert {p.location for p in panels} == {"bedroom", "street"} and sum(p.mood == "menace" for p in panels) == 2
+
+
+def test_people_and_places_follow_the_users_words():
+    got = lambda text, *p: [(x["name"], x["gender"]) for x in people(Fake(dict(people=[dict(who=n, name=n, gender=g) for n, g in p])), text)]
+    assert got("A keeper hears her husband, and a critic laughs", ("", "he"), ("critic", "he")) == [("", "she"), ("", "he")]
+    assert stage("The rooftop of the flower shop", "alley") == "rooftop" and stage("Mei's table", "alley") == "alley"

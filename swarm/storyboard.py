@@ -24,15 +24,17 @@ def _enum(t):
     return {"enum": list(get_args(t))}
 
 
-STAGES = {"rooftop": "roof|rooftop|balcony|tower|deck", "forest": "forest|woods?|garden|field|river|mountain|beach|jungle|lake|cliffs?", "alley": "alley|lane|backstreet",
+STAGES = {"rooftop": "roof|rooftop|balcony|tower|deck", "forest": "forest|woods?|garden|field|river|mountain|beach|jungle|lake|cliffs?", "alley": "alley|alleyway|lane|backstreet",
           "street": "street|road|market|square|harbou?r|dock|porch|entrance|gate|village|yard", "corridor": "corridor|hallway|tunnel|stairs?|subway|engine|ship|airlock",
           "classroom": "class|classroom|school|library|office|lab|court|palace|church|temple|hall|arena|stage", "bedroom": "room|bedroom|kitchen|house|cabin|hut|home|shop|cafe|restaurant|bakery"}
 
 
 def stage(place: str, guess: str) -> str:
     """The 3D set for a place in the story's own words. The place decides; the model's guess is for places without a known word."""
-    found = [(m.start(), k) for k, v in STAGES.items() for m in re.finditer(rf"\b({v})\b", place.lower())]
-    return max(found)[1] if found else guess
+    for part in re.split(r",| (?:of|in|at|on|near|by|behind|under|outside|with) ", place.lower()):  # "rooftop of the shop" is a rooftop
+        if found := [(m.start(), k) for k, v in STAGES.items() for m in re.finditer(rf"\b({v})\b", part)]:
+            return max(found)[1]
+    return guess
 
 
 def echoes(out, prompt: str) -> bool:
@@ -84,15 +86,17 @@ def tell(brief: dict) -> str:
 def people(w: Writer, text: str) -> list[dict]:
     """Who the user wrote about. A name counts only if it really stands in the text."""
     got = w.ask(f"TEXT: {text[:600]}\n\nList every person or talking creature in TEXT once, the main one first. Add nobody. who: what TEXT says about them, with age and he or she if known. name: their name as written in TEXT, or empty if TEXT gives none. gender: read words like her, his, sister, husband.",
-                _obj(people={"type": "array", "items": _obj(who=_text(3, 60), gender={"enum": ["he", "she"]}, name={"type": "string", "maxLength": 20}), "minItems": 1, "maxItems": 5}), 7, 330, .1)["people"]
+                _obj(people={"type": "array", "items": _obj(who=_text(3, 60), name={"type": "string", "maxLength": 20}, gender={"enum": ["he", "she"]}), "minItems": 1, "maxItems": 5}), 7, 330, .1)["people"]
     out, seen = [], set()
     for p in got:
         n = p["name"].strip()
         n = re.sub(r"^[a-z ]+(?=[A-Z])|(?<=\w) (the|a|an) .*$", "", n)  # "grandpa Oskar" is Oskar, "Dana the firefighter" is Dana
-        n = n if n and re.search(rf"(?<!\w){re.escape(n)}(?!\w)", text) else ""
+        n = n if n and not n[0].islower() and re.search(rf"(?<!\w){re.escape(n)}(?!\w)", text) else ""
         if (n or p["who"]).lower() not in seen:
             seen.add((n or p["who"]).lower())
             out.append({"who": p["who"], "gender": p["gender"], "name": n})
+    if out and (m := re.search(r"\b(?:(she|her|herself)|he|his|him|himself)\b", text, re.I)):
+        out[0]["gender"] = "she" if m[1] else "he"  # the first pronoun nearly always means the main person
     return out
 
 
