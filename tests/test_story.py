@@ -161,3 +161,20 @@ def test_cut_text_ends_at_a_whole_part():
     assert whole("A grey coat, long boots, a hat with a br", 40) == "A grey coat, long boots"
     assert whole("one very long phrase without any commas he", 42) == "one very long phrase without any commas"
     assert whole("a red scarf.", 60) == "a red scarf"
+
+
+def test_an_answer_that_copies_the_instructions_is_asked_again(monkeypatch):
+    out = [dict(line="Lines form one conversation. Each answers Asha."), dict(line="Pick a small brass key now."), dict(line="Asha hides the plant from Ravi.")]
+    monkeypatch.setattr(Writer, "_ask", lambda self, *a: out.pop(0))
+    w = Writer("none")
+    assert w.ask("STORY: Asha hides the plant from Ravi\n\nPick a small brass key", {}, 1, 9)["line"].startswith("Asha") and not out  # story words are fine
+
+
+def test_a_clip_does_not_stay_in_one_set_or_all_red(lore):
+    B = lambda *places: dict(beats=[dict(event="Asha hides the plant.", place=p, stage="alley", mood="night") for p in places], summary="Asha hides it.")
+    P = dict(actor="asha", feels="angry", pose="stand", line="No.")
+    f = Fake(B("Noodle kitchen", "The kitchen"), B("Noodle kitchen", "Harbour road"), *[dict(panels=[{**P, "line": f"Line {i} {k}."} for i in range(6)]) for k in "ab"])
+    brief = lore.brief(1, "Asha hides the plant")
+    brief["series"]["genre"] = "action"
+    panels, _, _ = write_segment(f, brief, 12, 1)
+    assert {p.location for p in panels} == {"bedroom", "street"} and sum(p.mood == "menace" for p in panels) == 2

@@ -6,7 +6,7 @@ from typing import get_args
 import httpx, yaml
 from . import MODELS, ROOT
 from .vram_mutex import remember_child
-from .schemas import Angle, CastMember, Emotion, Framing, Location, Mood, PanelBlueprint, Pose, Predicate, Genre, Sfx, StoryStateHandoff
+from .schemas import Angle, CastMember, Emotion, Framing, Location, PanelBlueprint, Pose, Predicate, Genre, Sfx, StoryStateHandoff
 
 RULES = """You write plot and dialogue for a webtoon in simple, natural English.
 - A line is 3 to 12 spoken words that name real things from this story: an object, a place, a person, what someone did.
@@ -24,8 +24,27 @@ def _enum(t):
     return {"enum": list(get_args(t))}
 
 
+STAGES = {"rooftop": "roof|rooftop|balcony|tower|deck", "forest": "forest|woods?|garden|field|river|mountain|beach|jungle|lake|cliffs?", "alley": "alley|lane|backstreet",
+          "street": "street|road|market|square|harbou?r|dock|porch|entrance|gate|village|yard", "corridor": "corridor|hallway|tunnel|stairs?|subway|engine|ship|airlock",
+          "classroom": "class|classroom|school|library|office|lab|court|palace|church|temple|hall|arena|stage", "bedroom": "room|bedroom|kitchen|house|cabin|hut|home|shop|cafe|restaurant|bakery"}
+
+
+def stage(place: str, guess: str) -> str:
+    """The 3D set for a place in the story's own words. The place decides; the model's guess is for places without a known word."""
+    found = [(m.start(), k) for k, v in STAGES.items() for m in re.finditer(rf"\b({v})\b", place.lower())]
+    return max(found)[1] if found else guess
+
+
+def echoes(out, prompt: str) -> bool:
+    """True when an answer repeats 5 words in a row from the instructions: RULES and the last paragraph of the prompt. Story text stands above that paragraph and may be repeated."""
+    runs = lambda t: {tuple(x[i:i + 5]) for x in [re.findall(r"[a-z0-9']+", t.lower())] for i in range(len(x) - 4)}
+    texts = lambda v: [v] if isinstance(v, str) else [t for x in (v.values() if isinstance(v, dict) else v if isinstance(v, list) else []) for t in texts(x)]
+    rules = runs(RULES) | runs(prompt.rsplit("\n\n", 1)[-1])
+    return any(runs(t) & rules for t in texts(out))
+
+
 def beats_schema(n: int) -> dict:
-    return _obj(beats={"type": "array", "items": _obj(event=_text(40, 170), place=_text(4, 50), stage=_enum(Location), mood=_enum(Mood)), "minItems": n, "maxItems": n}, summary=_text(40, 300))
+    return _obj(beats={"type": "array", "items": _obj(event=_text(40, 170), place=_text(4, 50), stage=_enum(Location), mood={"enum": ["night", "dusk", "day"]}), "minItems": n, "maxItems": n}, summary=_text(40, 300))
 
 
 LINE = 84
@@ -99,7 +118,7 @@ def invent(w: Writer, premise: str) -> dict:
 
 
 def newcomer(w: Writer, brief: dict, request: str, who: dict) -> dict:
-    return w.ask(f"{tell(brief)}\n\nNEXT: {request[:600]}\n\nDescribe the new person {who['name']} ({who['who']}). {HOW}", person(["ally", "antagonist"], who["name"], who["gender"]), 7, 260)
+    return w.ask(f"{tell(brief)}\n\nNEXT: {request[:600]}\nNEW PERSON: {who['name']}, {who['who']}\n\nDescribe NEW PERSON. {HOW}", person(["ally", "antagonist"], who["name"], who["gender"]), 7, 260)
 
 
 def extract(w: Writer, lore, segment: int, panels: list[PanelBlueprint], hand: StoryStateHandoff, beats: list[str], request: str = "") -> dict:
@@ -239,6 +258,14 @@ class Writer:
         self.usage = {"calls": 0, "prompt": 0, "output": 0}
 
     def ask(self, user: str, schema: dict, seed: int, limit: int, heat: float = .75) -> dict:
+        """One filled-in form. Put the instructions last, after a blank line: an answer that copies them is asked for again, twice at most."""
+        for again in range(3):
+            out = self._ask(user, schema, seed + 1000 * again, limit, max(heat, .5) if again else heat)
+            if not echoes(out, user):
+                break
+        return out
+
+    def _ask(self, user: str, schema: dict, seed: int, limit: int, heat: float) -> dict:
         r = httpx.post((self.url or SERVER.start(self.path, self.ctx, self.gpu)).rstrip("/") + "/v1/chat/completions", timeout=3600, trust_env=False, json={
             "messages": [{"role": "system", "content": RULES}, {"role": "user", "content": user}], "temperature": heat, "repeat_penalty": 1.08, "seed": seed, "max_tokens": limit,
             "cache_prompt": True, "chat_template_kwargs": {"enable_thinking": False}, "grammar": gbnf(schema)})
@@ -325,14 +352,21 @@ def write_segment(w: Writer, brief: dict, n: int, seed: int) -> tuple[list[Panel
         fight = brief["series"]["genre"] in CLASH or bool(re.search(r"\b(fight|punch|battle|duel|attack|kick|hits?\b)", brief["request"], re.I))
         if not fight:
             plan = [[("medium", 0, 2) if x[0] == "clash" else x for x in b] for b in plan]
-        head = w.ask(f"{state}\n\nTHIS CLIP: {brief['request']}\n\nWrite {len(plan)} beat(s) that make THIS CLIP happen now, on screen, right after what just happened. A beat is one sentence with one event: who does what to whom, using which object, and what that changes. place: exactly where it happens, in the WORLD. stage: the closest film set: street for any open or public place, classroom for any large room, bedroom for any small room, corridor, alley, forest for nature, rooftop. " + ("" if fight else "Nobody hits anyone: the tension is in secrets, embarrassment and choices. ") + "Then a two-sentence summary for the next writer: plain facts, names, objects.", beats_schema(len(plan)), seed, 260 * len(plan) + 200)
+        ask = (f"{state}\n\nTHIS CLIP: {brief['request']}\n\nWrite {len(plan)} beat(s) that make THIS CLIP happen now, on screen, right after what just happened. A beat is one sentence with one event: who does what to whom, using which object, and what that changes. place: exactly where it happens, in the WORLD; the story moves to another place for each beat unless THIS CLIP stays in one. stage: the closest film set: street for any open or public place, classroom for any large room, bedroom for any small room, corridor, alley, forest for nature, rooftop. " + ("" if fight else "Nobody hits anyone: the tension is in secrets, embarrassment and choices. ") + "Then a two-sentence summary for the next writer: plain facts, names, objects.")
+        for retry in range(2):
+            head = w.ask(ask, beats_schema(len(plan)), seed + 50 * retry, 260 * len(plan) + 200)
+            for at in head["beats"]:
+                at["stage"] = stage(at["place"], at["stage"])
+            if len(plan) == 1 or len({at["stage"] for at in head["beats"]}) > 1 or stage(brief["request"], "") == head["beats"][0]["stage"]:
+                break  # one set for a whole clip only if the user's sentence names it
+        red = max(1, n // 6)  # red light is for the few hardest panels
         raw = []
         for b, (at, shots) in enumerate(zip(head["beats"], plan)):
             beat = at["event"]
             old = [p["line"] for p in raw if p["line"]]
             ask = "\n".join(f"{i + 1}. {f}, " + ("speaks" if t else "silent") for i, (f, t, _) in enumerate(shots))
             ask = (f"{state}\n\nTHIS CLIP: {brief['request']}\nNOW, at {at['place']}: {beat}\n" + ("Said so far: " + " ".join(f'{p["speaker"]} "{p["line"]}"' for p in [p for p in raw if p["line"]][-4:]) + "\n" if old else f'Last words of the previous clip: "{last}"\n' if last else "") +
-                   f"\nFill in {len(shots)} panels that play out NOW from start to end. Someone different speaks each time. aim is what this speaker wants to get from the other one with the line, given what NOW says.\n{ask}")
+                   f"\nFill in {len(shots)} panels that play out NOW from start to end. Someone different speaks each time. aim is what this speaker wants to get from the other one with the line, given what NOW says. Every line is about THIS CLIP.\n{ask}")
             stale = {_norm(x) for x in old} | {_norm(m.split(": ")[-1]) for m in brief["memories"]} | {_norm(last)}
             for retry in range(2):
                 got = w.ask(ask, shot_schema(shots, ids), seed + b + 50 * retry, 100 * len(shots) + 60)["panels"]
@@ -345,7 +379,9 @@ def write_segment(w: Writer, brief: dict, n: int, seed: int) -> tuple[list[Panel
                 other = next((x for x in [r["cast"][0]["id"] for r in reversed(raw)] + named + ids if x != g["actor"]), None)
                 last = next((c["emotion"] for r in reversed(raw) for c in r["cast"] if c["id"] == other), "determined")
                 cast = [{"id": g["actor"], "pose": "stance" if f == "clash" else g["pose"], "emotion": g["feels"]}] + ([{"id": other, "pose": "guard" if f == "clash" else "stand", "emotion": last}] if people == 2 and other else [])
-                raw.append(dict(framing=f, angle="low" if f == "wide" or g["feels"] in ("angry", "smug") else "high" if g["feels"] in ("afraid", "sad") else "eye", place=at["place"].strip(" .,"), location=at["stage"], mood=at["mood"], cast=cast,
+                hard = red > 0 and (f == "clash" or fight and f == "close" and g["feels"] in ("angry", "afraid", "shocked"))
+                red -= hard
+                raw.append(dict(framing=f, angle="low" if f == "wide" or g["feels"] in ("angry", "smug") else "high" if g["feels"] in ("afraid", "sad") else "eye", place=at["place"].strip(" .,"), location=at["stage"], mood="menace" if hard else at["mood"], cast=cast,
                                 speaker=g["actor"] if talk else "none", line=g.get("line", ""), sfx="heartbeat" if f == "close" and g["feels"] in ("afraid", "shocked") else "wind" if f == "wide" else "none"))
     panels: list[PanelBlueprint] = []
     used: set[str] = set()
