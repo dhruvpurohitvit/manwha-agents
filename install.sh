@@ -1,20 +1,25 @@
 #!/usr/bin/env bash
-# Bear installer for Linux and macOS:  curl -fsSL https://raw.githubusercontent.com/dhruvpurohitvit/manwha-agents/main/install.sh | bash
+# Bear for Linux and macOS:  curl -fsSL https://raw.githubusercontent.com/dhruvpurohitvit/manwha-agents/main/install.sh | bash
+# Everything goes into ~/.bear. Run it again to update; your stories, voices and models stay.
 set -euo pipefail
 home="${BEAR_HOME:-$HOME/.bear}"; app="$home/app"
-src="${BEAR_SOURCE:-https://github.com/dhruvpurohitvit/manwha-agents/archive/refs/heads/main.tar.gz}"
-missing=(); for c in node npm ffmpeg curl tar; do command -v "$c" >/dev/null || missing+=("$c"); done
-if ((${#missing[@]})); then echo "Please install first: ${missing[*]}  (for example: sudo apt install nodejs npm ffmpeg, or: brew install node ffmpeg)"; exit 1; fi
-if ! command -v uv >/dev/null; then echo "Installing uv"; curl -LsSf https://astral.sh/uv/install.sh | sh; export PATH="$HOME/.local/bin:$PATH"; fi
-mkdir -p "$app"; tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-if [[ -f "$src" ]]; then cp "$src" "$tmp/b.tgz"; else curl -fsSL "$src" -o "$tmp/b.tgz"; fi
-tar -xzf "$tmp/b.tgz" -C "$app" --strip-components=1   # keeps projects, voices and models from an earlier install
-cd "$app"
-[[ -d .venv ]] || uv venv -q --python 3.12 .venv
-uv pip install -q --python .venv/bin/python -r requirements.txt
-npm ci --prefix renderer --silent --no-audit --no-fund
-mkdir -p "$HOME/.local/bin"
+source="${BEAR_SOURCE:-https://github.com/dhruvpurohitvit/manwha-agents/archive/refs/heads/main.tar.gz}"
+if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+  if command -v brew >/dev/null; then echo "Getting FFmpeg"; brew install -q ffmpeg </dev/null
+  else echo "Bear needs FFmpeg. Install it with your package manager, for example:  sudo apt install ffmpeg   Then run this again."; exit 1; fi
+fi
+if ! command -v uv >/dev/null; then
+  echo "Getting uv, which looks after Python"; curl -LsSf https://astral.sh/uv/install.sh | sh >/dev/null; export PATH="$HOME/.local/bin:$PATH"
+fi
+mkdir -p "$app" "$HOME/.local/bin"; tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+echo "Getting Bear"
+if [[ -f "$source" ]]; then cp "$source" "$tmp/bear.tgz"; else curl -fsSL --retry 4 "$source" -o "$tmp/bear.tgz"; fi
+tar -xzf "$tmp/bear.tgz" -C "$app" --strip-components=1
+echo "Preparing Python and its parts"
+uv sync -q --project "$app" --locked --no-dev --no-install-project --python 3.12
 printf '#!/usr/bin/env bash\ncd "%s" && exec .venv/bin/python -m swarm "$@"\n' "$app" > "$HOME/.local/bin/bear"; chmod +x "$HOME/.local/bin/bear"
-[[ -n "${BEAR_NO_MODELS:-}" ]] || .venv/bin/python -m swarm setup --clone
-echo; echo "Ready. Type:  bear"
+if [[ -n "${BEAR_NO_MODELS:-}" ]]; then "$HOME/.local/bin/bear" setup --check
+else echo "Looking at this computer, then downloading what it needs (about 8 GB, once; a stopped download carries on)"; "$HOME/.local/bin/bear" setup --clone --listen; fi
+echo; echo "Ready. Next time type:  bear"
 case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) echo "(first add $HOME/.local/bin to your PATH)";; esac
+[[ -n "${BEAR_NO_OPEN:-}" ]] || exec "$HOME/.local/bin/bear" </dev/null
