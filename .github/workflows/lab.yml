@@ -4,13 +4,14 @@ permissions: {contents: read}
 jobs:
   paint:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    strategy: {fail-fast: false, matrix: {n: [wide, close, eyes, over, fight, duo, kid]}}
+    timeout-minutes: 120
+    strategy: {fail-fast: false, matrix: {n: [eyes, over, talk, kick, crowd]}}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - run: npm ci --prefix renderer && uv venv --python 3.12 && uv pip install -r requirements.txt && .venv/bin/python -m swarm setup --paint
+      - run: uv venv --python 3.12 && uv pip install -r requirements.txt && .venv/bin/python -m swarm setup --paint
+      - run: mkdir -p models/face && curl -fsSL -o models/face/face_detect.onnx https://huggingface.co/deepghs/anime_face_detection/resolve/main/face_detect_v1.4_s/model.onnx && curl -fsSL -o models/face/likeness.onnx https://huggingface.co/deepghs/ccip_onnx/resolve/main/ccip-caformer-24-randaug-pruned/model_feat.onnx
       - run: .venv/bin/python trial/run.py ${{ matrix.n }}
       - uses: actions/upload-artifact@v4
         if: always()

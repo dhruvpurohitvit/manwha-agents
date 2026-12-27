@@ -11,17 +11,16 @@ C = {c.id: c for c in [
  sh("min", "a 9-year-old Korean boy with a bowl cut of black hair", "small and very thin", "round face, big dark eyes, missing front tooth", "an oversized yellow raincoat, red rubber boots")]}
 c = lambda i, e: CastMember(id=i, emotion=e)
 W = "Seoul, South Korea, 2024"
-J = {"wide": dict(framing="wide", angle="high", mood="night", place="a steep narrow alley of old brick houses under tangled power lines", action="Tae walks alone through heavy rain with a duffel bag", cast=[c("tae", "calm")]),
- "close": dict(framing="close", angle="low", mood="menace", place="a basement gambling room", action="Goh leans forward out of the dark and smiles with cigarette smoke around his face", cast=[c("goh", "smug")]),
- "eyes": dict(framing="extreme_close", mood="night", place="the alley", action="Tae's eyes widen as he recognises somebody", cast=[c("tae", "shocked")]),
- "over": dict(framing="over_shoulder", mood="dusk", place="a small noodle kitchen", action="Goh's huge back blocks the door while Bora faces him and grips a cleaver", cast=[c("bora", "angry"), c("goh", "calm")]),
- "fight": dict(framing="action", angle="dutch", mood="night", place="a flooded parking garage", action="Bora drives her fist into Goh's jaw, water and teeth fly", cast=[c("bora", "angry"), c("goh", "shocked")]),
- "duo": dict(framing="medium", mood="day", place="a bus stop beside a convenience store", action="Tae kneels and zips up the raincoat of Min, who looks away", cast=[c("tae", "sad"), c("min", "afraid")]),
- "kid": dict(framing="medium", angle="low", mood="dusk", place="the roof edge of an apartment block", action="Min holds out a brass key at arm's length towards the viewer", cast=[c("min", "determined")])}
+J = {"eyes": dict(framing="extreme_close", mood="night", place="the alley", action="Tae's eyes widen as he recognises somebody", cast=[c("tae", "shocked")]),
+ "over": dict(framing="over_shoulder", mood="dusk", place="a small noodle kitchen", action="Goh blocks the door while Bora faces him and grips a cleaver", cast=[c("bora", "angry"), c("goh", "calm")], speaker="bora", line="Move."),
+ "talk": dict(framing="close", mood="dusk", place="a hospital corridor", action="Bora turns her head and speaks over her shoulder", cast=[c("bora", "sad")], speaker="bora", line="You were late."),
+ "kick": dict(framing="action", angle="low", mood="menace", place="the roof of a parked bus", action="Tae jumps off the roof and swings a duffel bag down at the viewer", cast=[c("tae", "determined")]),
+ "crowd": dict(framing="medium", mood="night", place="a street food market", action="Min hides behind Bora's apron and points at somebody", cast=[c("bora", "determined"), c("min", "afraid")], speaker="min", line="That is the man.")}
 n = sys.argv[1]; k = J[n]; out = Path("out"); a = visual.Artist(out / "cards"); T = {}
 try:
     for m in k["cast"]:
         t = time.time(); a.card(C[m.id]); T["card " + m.id] = round(time.time() - t)
-    t = time.time(); a.draw(PanelBlueprint(index=0, seconds=3, seed=5, **k), 1280, 720, out / n, C, W); T[n] = round(time.time() - t)
+    t = time.time(); r = a.draw(PanelBlueprint(index=0, seconds=3, seed=5, **k), 1280, 720, out / n, C, W); T[n] = round(time.time() - t); T["like"] = r["likeness"]; T["faces"] = r["faces"]
 finally: a.close()
-(out / n / "panel.png").rename(out / f"{n}.png"); (out / n).rmdir(); (out / f"{n}.txt").write_text(str(T) + "\n")
+[f.rename(out / f"{n}-{f.name}") for f in (out / n).iterdir()]; (out / n).rmdir()
+(out / "cards").rename(out / f"cards-{n}"); (out / f"{n}.txt").write_text(str(T) + "\n")
