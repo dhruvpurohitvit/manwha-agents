@@ -181,7 +181,7 @@ def lines_up(im: np.ndarray, a: np.ndarray) -> bool:
         ok = (x >= 0) & (x < a.shape[1]) & (y >= 0) & (y < a.shape[0])
         return float(ink[y[ok], x[ok]].mean()) if ok.any() else 0
     beside = np.mean([hit(r * np.cos(t), r * np.sin(t)) for r in (14, 24) for t in np.arange(8) * np.pi / 4])
-    return hit(0, 0) > 1.05 * beside
+    return hit(0, 0) > 1.3 * beside  # measured on real panels: right ones 1.55 to 2.27, wrong ones 0.89 to 1.17
 
 
 PEOPLE = ["There are no people in it.", "There is exactly one person in it, no other head or face.", "There are exactly two people in it, no other head or face."]
@@ -204,6 +204,7 @@ class Painted:
         wear = " and ".join(w for _, w, _ in parts if w)
         return (f"Repaint this image as a finished panel of a Korean action manhwa. {'It shows ' + who + '. ' if who else ''}{PEOPLE[len(p.cast)]} "
                 "Do not zoom or crop: every person stays exactly the same size, in the same place and pose, seen from the same camera angle. Keep the hairstyle and hair colour. "
+                f"{'This is a wide shot: the full body is small in the frame, seen from far away, with a lot of scenery around it. ' if p.framing == 'wide' and p.cast else ''}"
                 f"{'Completely replace the clothes in this image with: ' + wear + '. Remove any school uniform, bow, tie, vest or skirt that is not in that description. ' if wear else ''}"
                 f"{'Replace the blurred background with a detailed ' + place + ' that belongs in ' + world + '. ' if world else 'The background is ' + place + '. '}"
                 f"{st['face'] + ' ' if p.framing in ('close', 'medium') and p.cast else ''}{st['look']} Lighting: {st['light'].get(p.mood, p.mood)}. {st['avoid']}")

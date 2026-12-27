@@ -107,7 +107,7 @@ def picture(p: PanelBlueprint, file: Path, r: dict | None, names: dict) -> Pic:
         safe = (*(max(0, min(x) - .02) for x in zip(*lo)), *(min(1, max(x) + .02) for x in zip(*hi))) if lo else None
     who = lambda i: names.get(i) or i.replace("_", " ").title()
     alt = f"{' and '.join(who(c.id) for c in p.cast) or p.location.title()}, {'a clash' if p.framing == 'clash' else p.framing + ' shot'}."
-    alt += f" {clean(p.action).rstrip('.')}." if clean(p.action) else ""
+    alt += f" At {clean(p.place).rstrip('.')}." if clean(p.place) else ""
     alt += f" {'Caption' if p.speaker in (None, 'narrator') else who(p.speaker) + ' says'}: “{clean(p.line)}”" if clean(p.line) else ""
     return Pic(p, file, a, safe, alt, bool(getattr(p, "peak", False)), faces, words)
 
