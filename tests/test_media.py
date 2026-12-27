@@ -97,6 +97,7 @@ def test_the_edge_of_the_picture_never_shows(kind, h_w):
 
 
 def test_a_busy_card_falls_back_to_the_processor(art, tmp_path, monkeypatch):
+    monkeypatch.setattr(A, "MATTE", tmp_path / "none")
     monkeypatch.setattr(A, "codec", lambda: ("-c:v", "h264_nvenc", "-gpu", "99"))
     r = A.animate(P(), art, tmp_path / "o.mp4", 320, 180, 30, 10)
     assert r["encoder"] == "libx264" and probe(r["video"])["frames"] == 10

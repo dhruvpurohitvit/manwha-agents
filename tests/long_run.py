@@ -184,7 +184,7 @@ def main() -> None:
     ch = json.loads(subprocess.run(["ffprobe", "-v", "error", "-show_chapters", "-of", "json", str(film)], capture_output=True, text=True, check=True).stdout)["chapters"]
     starts = np.cumsum([0] + [m.frames for m in ms]) / fps
     marks = max(abs(float(c["start_time"]) - starts[i * 6]) for i, c in enumerate(ch)) * 1000
-    sound = {name: lag_ms(film, ms[i].audio, starts[i], 10) for name, i in (("start", 0), ("middle", len(ms) // 2), ("end", len(ms) - 1))}
+    sound = {name: lag_ms(film, ms[i].audio, starts[i], 2) for name, i in (("start", 0), ("middle", len(ms) // 2), ("end", len(ms) - 1))}
     d = subprocess.run(["ffmpeg", "-v", "error", "-stats", "-i", str(film), "-f", "null", "-"], capture_output=True, text=True)
     lines = [x.strip() for x in d.stderr.replace("\r", "\n").splitlines() if x.strip()]
     decoded, faults = int(next(x for x in reversed(lines) if x.startswith("frame="))[6:].split()[0]), [x for x in lines if not x.startswith("frame=")]

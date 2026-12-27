@@ -323,7 +323,7 @@ SOFT = ("llvmpipe", "softpipe", "swiftshader", "gdi generic", "basic render", "s
 
 
 def renderer(scene: dict, w: int, h: int):
-    """The shader on any real graphics card. On a processor pretending to be one, OpenCV is about four times faster."""
+    """The shader on any real graphics card. On a processor pretending to be one, OpenCV is about twice as fast."""
     want = os.getenv("BEAR_DRAW", "")  # "opencv" or "shader" forces one
     if want != "opencv":
         try:
