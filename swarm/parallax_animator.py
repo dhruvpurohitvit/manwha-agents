@@ -369,8 +369,9 @@ def build_scene(p: PanelBlueprint, art: dict, w: int, h: int, tl: list[dict]) ->
     lay = layers(art["picture"])
     size = (round(W * base * crop), round(H * base * crop))
     big = lambda x: cv2.resize(x, size, interpolation=cv2.INTER_CUBIC if size[0] > W else cv2.INTER_AREA)
-    pics, faces = {"pic": im}, art.get("faces") or []
-    who = next((i for i, c in enumerate(p.cast) if c.id == p.speaker), -1)
+    named = [(c.id, f) for c, f in zip(p.cast, art.get("faces") or []) if f]  # a face the painter could not find is None
+    pics, faces = {"pic": im}, [f for _, f in named]
+    who = next((i for i, (n, _) in enumerate(named) if n == p.speaker), -1)
     for k in ("talk", "blink"):
         if not art.get(k):
             continue
@@ -388,7 +389,7 @@ def build_scene(p: PanelBlueprint, art: dict, w: int, h: int, tl: list[dict]) ->
         lay["matte"], lay["near"][1] = np.full((H, W), 255, np.uint8), lay["near"][0]
         gap = .12
     return dict(pics={k: big(x) for k, x in pics.items()}, back=big(lay["back"]), matte=np.clip(big(lay["matte"]), 0, 255), near=lay["near"], half=half, crop=crop, k0=k0, gap=gap,
-                figure=bool(figure), dark=im.mean() < 120, focus=(.5, .5), bub_at=(.5, .5), word_at=(.5, .5), who=who) | {"near": [big(x) for x in lay["near"]]}
+                figure=bool(figure), dark=im.mean() < 120, focus=(.5, .5), bub_at=(.5, .5), word_at=(.5, .5), who=who, faces=faces) | {"near": [big(x) for x in lay["near"]]}
 
 
 def on_screen(face, s: dict, f: dict, h_w: float) -> list[float]:
@@ -419,9 +420,9 @@ def animate(p: PanelBlueprint, art: dict, out: Path, w: int, h: int, fps: int, f
     s = build_scene(p, art, w, h, tl)
     at = max(0, min(frames - round(.25 * fps) - 1, int(frames * .6)))  # letters are in, impact is over, any fade is not begun
     calm = tl[at] | {"fade": 1., "hit": 0., "flash": False, "blur": (0, 0, 0), "bub": (1., 1.), "word": (1., 1.), "lines": tl[at]["lines"]}
-    faces = [on_screen(f, s, tl[at], h / w) for f in art.get("faces") or []]
+    faces = [on_screen(f, s, tl[at], h / w) for f in s["faces"]]
     # The bubble stands still while faces drift, so it must stay off everywhere a face goes.
-    ways = [np.array([on_screen(f, s, tl[i], h / w) for i in {0, at, frames - 1}]) for f in art.get("faces") or []]
+    ways = [np.array([on_screen(f, s, tl[i], h / w) for i in {0, at, frames - 1}]) for f in s["faces"]]
     ways = [[*map(float, x[:, :2].min(0)), *map(float, x[:, 2:].max(0))] for x in ways]
     if faces:
         f = faces[s["who"]] if 0 <= s["who"] < len(faces) else faces[0]
