@@ -2,6 +2,7 @@
 from __future__ import annotations
 import os, threading
 from pathlib import Path
+from typing import Any
 import yaml
 from . import MODELS, ROOT
 from .hardware_profiler import Profile
@@ -9,6 +10,8 @@ from .hardware_profiler import Profile
 RATE = 16000
 state: dict = {"busy": False, "error": ""}
 _lock = threading.Lock()
+_model: Any = None
+_timer: threading.Timer | None = None
 
 
 def _models() -> dict:
@@ -25,7 +28,7 @@ def choose(p: Profile) -> dict:
 
 
 def ready() -> Path | None:
-    return next((d for k in ("large", "small") if ((d := _folder(m := _models()[k])) / "model.bin").is_file() and all((d / f).is_file() for f in m["files"])), None)
+    return next((_folder(m) for m in reversed(_models().values()) if all((_folder(m) / f).is_file() for f in m["files"])), None)
 
 
 def get(p: Profile) -> None:
@@ -58,13 +61,31 @@ def about(p: Profile) -> dict:
     return {"ready": bool(ready()), "mb": m["mb"], "got": min(99, round(have / m["mb"] / 1e4)), **state}
 
 
-def hear(x) -> str:
-    """Mono sound at 16 kHz -> text. The model is loaded for each request, so it never sits beside the painter."""
+def warm():
+    """Load the model while the person is still speaking. It is dropped two minutes after its last use, because the painter needs the memory."""
+    global _model, _timer
     d = ready()
     if not d:
         raise FileNotFoundError("Speaking needs one more download first.")
-    from faster_whisper import WhisperModel
     with _lock:
-        w = WhisperModel(str(d), device="cpu", compute_type="int8", cpu_threads=min(8, os.cpu_count() or 4))
-        parts, _ = w.transcribe(x, language="en", beam_size=5, vad_filter=True, condition_on_previous_text=False)
-        return " ".join(s.text.strip() for s in parts).strip()
+        if _timer:
+            _timer.cancel()
+        if _model is None:
+            from faster_whisper import WhisperModel
+            _model = WhisperModel(str(d), device="cpu", compute_type="int8", cpu_threads=min(8, os.cpu_count() or 4))
+        _timer = threading.Timer(120, _drop)
+        _timer.daemon = True
+        _timer.start()
+        return _model
+
+
+def _drop() -> None:
+    global _model
+    with _lock:
+        _model = None
+
+
+def hear(x) -> str:
+    """Mono sound at 16 kHz -> text. Silence gives an empty text."""
+    parts, _ = warm().transcribe(x, language="en", beam_size=2, vad_filter=True, condition_on_previous_text=False)
+    return " ".join(s.text.strip() for s in parts).strip()

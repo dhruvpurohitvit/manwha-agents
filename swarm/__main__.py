@@ -3,8 +3,8 @@ from __future__ import annotations
 import argparse, contextlib, dataclasses, hashlib, json, shutil, sys, time
 from pathlib import Path
 import httpx, yaml
-from . import MODELS, ROOT
-from .hardware_profiler import nvenc, probe
+from . import HOME, MODELS, ROOT
+from .hardware_profiler import Profile, nvenc, probe
 
 
 def fetch(url: str, to: Path) -> None:
@@ -12,13 +12,16 @@ def fetch(url: str, to: Path) -> None:
         return
     to.parent.mkdir(parents=True, exist_ok=True)
     tmp = to.with_suffix(to.suffix + ".part")
-    h, have = hashlib.sha256(), tmp.stat().st_size if tmp.is_file() else 0  # a broken download carries on where it stopped
-    with httpx.stream("GET", url, follow_redirects=True, timeout=60, headers={"Range": f"bytes={have}-"} if have else {}) as r:
-        if r.status_code != 416:  # 416: every byte is already here
-            r.raise_for_status()
-            with open(tmp, "ab" if r.status_code == 206 else "wb") as f:
-                for b in r.iter_bytes(1 << 20):
-                    f.write(b)
+    for wait in (2, 8, 20, 40, 0):  # a shaky line or a busy server is normal for files this large
+        try:
+            _download(url, tmp)
+            break
+        except httpx.HTTPError as e:
+            gone = isinstance(e, httpx.HTTPStatusError) and e.response.status_code in (401, 403, 404)
+            if gone or not wait:
+                raise
+            time.sleep(wait)
+    h = hashlib.sha256()
     with open(tmp, "rb") as f:
         while b := f.read(1 << 20):
             h.update(b)
@@ -27,7 +30,17 @@ def fetch(url: str, to: Path) -> None:
         tmp.unlink()
         raise RuntimeError(f"{to.name} is not the file Bear was tested with; it was deleted")
     tmp.replace(to)
-    print(f"  {to.name}  {to.stat().st_size / 2**20:.0f} MB")
+    print(f"  {to.name}  {to.stat().st_size / 2**20:.0f} MB", flush=True)
+
+
+def _download(url: str, tmp: Path) -> None:
+    have = tmp.stat().st_size if tmp.is_file() else 0  # a broken download carries on where it stopped
+    with httpx.stream("GET", url, follow_redirects=True, timeout=60, headers={"Range": f"bytes={have}-"} if have else {}) as r:
+        if r.status_code != 416:  # 416: every byte is already here
+            r.raise_for_status()
+            with open(tmp, "ab" if r.status_code == 206 else "wb") as f:
+                for b in r.iter_bytes(1 << 20):
+                    f.write(b)
 
 
 def unpack(pack: Path, to: Path) -> None:
@@ -42,44 +55,52 @@ def unpack(pack: Path, to: Path) -> None:
     tmp.replace(to)
 
 
+SYSTEM = {"win32": "win", "darwin": "mac"}.get(sys.platform, "linux")
+
+
+def downloads(p: Profile, clone: bool = False) -> list[tuple[str, Path]]:
+    """Every file this computer needs, with its address. The programs among them are packs that setup unpacks."""
+    m = yaml.safe_load((ROOT / "config/models.yaml").read_text())
+    hf = lambda r, f: f"https://huggingface.co/{r}/resolve/main/{f}"
+    q, k, d, c, v = m[p.llm], m["kokoro"], m["depth"], m["painter"], m["chatterbox"]
+    llama = m["llama"]["files"]["linux-cpu" if SYSTEM == "linux" and not p.gpu_slots else SYSTEM]
+    out = [(hf(q["repo"], q["file"]), MODELS / q["file"])]
+    out += [(k["url"] + f, MODELS / "kokoro" / f) for f in k["files"]]
+    out += [(f["url"], MODELS / f"face/{name}.onnx") for name, f in m["face"].items()]
+    out += [(hf(d["repo"], d["file"]), MODELS / "depth" / Path(d["file"]).name)]
+    out += [(f"https://github.com/ggml-org/llama.cpp/releases/download/{m['llama']['tag']}/{llama}", MODELS / "packs" / llama)]
+    out += [(hf(f["repo"], f["file"]), MODELS / "painter" / Path(f["file"]).name) for f in c["files"].values()]
+    if engine := c["engine"].get(SYSTEM):
+        out += [(f"https://github.com/leejet/stable-diffusion.cpp/releases/download/{c['tag']}/{engine}", MODELS / "packs" / engine)]
+    if clone:
+        names = [f"onnx/{x}_{v['dtype']}.onnx{s}" for x in ("speech_encoder", "embed_tokens", "language_model", "conditional_decoder") for s in ("", "_data")]
+        out += [(hf(v["repo"], f), MODELS / "chatterbox" / f) for f in ["tokenizer.json", *names]]
+    return out
+
+
 def setup(a) -> None:
-    m, p = yaml.safe_load((ROOT / "config/models.yaml").read_text()), probe()
-    system = {"win32": "win", "darwin": "mac"}.get(sys.platform, "linux")
-    print(f"Graphics card: {p.gpu_name}" + (f", {p.vram_total_gb:.0f} GB, driver {p.driver}" if p.driver else "") + f"\nMemory: {p.ram_gb:.0f} GB   Chosen setup: {p.tier.value}, {p.width}x{p.height} at {p.fps} frames a second")
+    p = probe()
+    print(f"Graphics card: {p.gpu_name}" + (f", {p.vram_total_gb:.0f} GB, driver {p.driver}" if p.driver else ""))
+    print(f"Memory: {p.ram_gb:.0f} GB\nChosen setup: {p.tier.value}, {p.width}x{p.height} at {p.fps} frames a second")
     if p.driver:
         why = nvenc()
         print("Video encoder: " + (f"processor. The card's own encoder did not start ({why}). A newer NVIDIA driver usually fixes this." if why else "graphics card, tested"))
     if a.check:
         return
-    if system not in m["painter"]["engine"]:
+    files = downloads(p, a.clone)
+    if not any("sd-" in f.name for _, f in files):
         sys.exit("Bear has no tested painter for this kind of computer yet, so nothing was downloaded.")
-    if not p.gpu_slots:
-        print("\nPLEASE READ: no NVIDIA card with 4 GB or more was found. Bear works without one, but painting ONE panel then takes many minutes,\n"
-              "so a 12-panel part can take hours. The download is about 7.5 GB. Press Ctrl+C now if that is not for you.\n")
+    todo = [x for x in files if not x[1].is_file()]
+    if todo and not p.gpu_slots:
+        print("\nPLEASE READ: Bear found no NVIDIA card with 4 GB or more. It still works, but painting ONE panel then takes many minutes,\n"
+              "so a one-minute clip can take hours. The download is about 7.5 GB. Press Ctrl+C now if that is not for you.\n", flush=True)
         time.sleep(10)
-    if (free := shutil.disk_usage(ROOT).free / 2**30) < 10 and not (MODELS / "painter/engine").is_dir():
-        sys.exit(f"Bear needs 10 GB of free disk space, this disk has {free:.1f} GB.")
-    hf = lambda r, f: f"https://huggingface.co/{r}/resolve/main/{f}"
-    q = m[p.llm]
-    fetch(hf(q["repo"], q["file"]), MODELS / q["file"])
-    for f in m["kokoro"]["files"]:
-        fetch(m["kokoro"]["url"] + f, MODELS / "kokoro" / f)
-    for name, f in m["face"].items():
-        fetch(f["url"], MODELS / f"face/{name}.onnx")
-    fetch(hf(m["depth"]["repo"], m["depth"]["file"]), MODELS / "depth" / Path(m["depth"]["file"]).name)
-    name = m["llama"]["files"]["linux-cpu" if system == "linux" and not p.gpu_slots else system]
-    fetch(f"https://github.com/ggml-org/llama.cpp/releases/download/{m['llama']['tag']}/{name}", MODELS / "packs" / name)
-    unpack(MODELS / "packs" / name, MODELS / "llama" / name)
-    c = m["painter"]
-    for f in c["files"].values():
-        fetch(hf(f["repo"], f["file"]), MODELS / "painter" / Path(f["file"]).name)
-    name = c["engine"][system]
-    fetch(f"https://github.com/leejet/stable-diffusion.cpp/releases/download/{c['tag']}/{name}", MODELS / "packs" / name)
-    unpack(MODELS / "packs" / name, MODELS / "painter/engine")
-    if a.clone:
-        c = m["chatterbox"]
-        for f in ["tokenizer.json"] + [f"onnx/{k}_{c['dtype']}.onnx{s}" for k in ("speech_encoder", "embed_tokens", "language_model", "conditional_decoder") for s in ("", "_data")]:
-            fetch(hf(c["repo"], f), MODELS / "chatterbox" / f)
+    if len(todo) > 5 and (free := shutil.disk_usage(HOME).free / 2**30) < 10:
+        sys.exit(f"Bear needs 10 GB of free disk space, and this disk has {free:.1f} GB.")
+    for url, to in files:
+        fetch(url, to)
+        if to.parent.name == "packs":
+            unpack(to, MODELS / "painter/engine" if to.name.startswith("sd-") else MODELS / "llama" / to.name)
     if a.listen:
         from .listen import get
         get(p)

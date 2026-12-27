@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np, soundfile as sf, yaml
 from scipy.ndimage import uniform_filter1d
 from scipy.signal import butter, resample_poly, sawtooth, sosfilt, sosfiltfilt
-from . import MODELS, ROOT
+from . import HOME, MODELS, ROOT
 from .schemas import VoiceProfile
 
 RATE = 24000
@@ -100,7 +100,7 @@ def sentences(text: str, limit: int = 220) -> list[str]:
 class Registry:
     """Voices saved on this computer, as plain files the user can read or delete."""
 
-    def __init__(self, root: Path = ROOT / "voices"):
+    def __init__(self, root: Path = HOME / "voices"):
         self.root = Path(root)
 
     def enroll(self, vid: str, wav: str, speaker_name: str, consent: str) -> VoiceProfile:
