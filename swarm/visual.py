@@ -115,7 +115,7 @@ SHOT = {"wide": "Wide establishing shot: full bodies, small in the frame, a lot 
 ANGLE = {"eye": "", "low": "Seen from a low angle, looking up.", "high": "Seen from a high angle, looking down.", "dutch": "Strongly tilted camera, the horizon runs diagonally."}
 
 
-SAME = .70  # likeness on our own panels: the same person 0.72 to 0.80, different people 0.12 to 0.66
+SAME = .70  # provisional: the same person scored 0.72 to 0.80, but two different people have reached 0.78, so this only catches clear misses
 
 
 class Eyes:
