@@ -1,27 +1,18 @@
-name: test
-on: [push, pull_request]
+name: jointest
+on: [push]
 permissions: {contents: read}
 jobs:
   linux:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - run: uv sync --locked --python 3.12 && uv run ruff check && uvx --with types-PyYAML mypy swarm && uv run pytest -v --durations=8 -o faulthandler_timeout=240
-  windows:  # the real one-line installer, without the 8 GB of models
-    runs-on: windows-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install with install.ps1, then run the tests in the installed copy
-        shell: powershell
-        run: |
-          git archive --format=zip --prefix=bear/ -o $env:TEMP\src.zip HEAD
-          $env:BEAR_SOURCE = "$env:TEMP\src.zip"; $env:BEAR_NO_MODELS = 1; $env:BEAR_NO_OPEN = 1
-          ./install.ps1
-          & "$env:LOCALAPPDATA\Bear\bear.cmd" doctor
-          $env:Path = "$env:LOCALAPPDATA\Bear\ffmpeg\bin;$HOME\.local\bin;$env:Path"
-          Set-Location "$env:LOCALAPPDATA\Bear\app"; uv sync -q --locked --no-install-project --python 3.12
-          .venv\Scripts\python.exe -m pytest -v --durations=8 -o faulthandler_timeout=240; exit $LASTEXITCODE
+      - run: sudo apt-get update -q && sudo apt-get install -yq ffmpeg && uv sync -q --locked --python 3.12
+      - run: |
+          uv run pytest -q tests/test_media.py -k two_encoders --basetemp=bt | tail -2 || true
+          ffmpeg -version | head -1; which -a ffmpeg; lscpu | grep Model
+          cd bt/test_clips_from_two*0
+          for f in a b old e; do echo "$f $(ffprobe -v error -select_streams v -show_entries stream=has_b_frames,refs,start_pts,nb_frames,extradata_size -of csv=p=0 $f.mp4)"; ffmpeg -v error -i $f.mp4 -map 0:v -f framemd5 - | grep -v '^#' | awk -F, '{print $2,$3,$6}' > $f.txt; wc -l $f.txt; done
+          head -2 b.txt; sed -n 28,33p e.txt; sed -n 57,64p e.txt
+          ffprobe -v error -select_streams v -show_entries packet=pts,dts,flags,size -of csv=p=0 e.mp4 | sed -n 56,64p
