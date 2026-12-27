@@ -61,7 +61,7 @@ def build(projects: Path = ROOT / "projects", voice_dir: Path | None = None) -> 
                 cfg |= old
             now.update(name=name, error="")
             now["log"].clear()
-            s = Swarm(d, prof, tuple(cfg["size"]), None, {"*": cfg["voice"]} if cfg["voice"] else None if not old else {}, say=lambda x: now["log"].append(x.strip()))
+            s = Swarm(d, prof, tuple(cfg["size"]), {"*": cfg["voice"]} if cfg["voice"] else None if not old else {}, say=lambda x: now["log"].append(x.strip()))
             (d / "series.json").write_text(json.dumps(cfg), encoding="utf8")
             plan(s)
             now["swarm"] = s

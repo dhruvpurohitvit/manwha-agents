@@ -85,6 +85,7 @@ class PanelBlueprint(Strict):
     line: str = Field(default="", max_length=140)
     delivery: Delivery = "speech"  # the shape of the bubble and how the voice says it
     sfx: Sfx = "none"
+    noise: str = Field(default="", max_length=12)  # a drawn sound word, such as THUD
     peak: bool = False  # the reversal: a splash page in the book, the impact shot in the video
     seed: int = 1
 

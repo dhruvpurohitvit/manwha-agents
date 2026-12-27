@@ -3,20 +3,20 @@ from xml.etree import ElementTree as ET
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
-import swarm.api as api
 from swarm import book
 from swarm.blackboard import Blackboard
+from swarm.chapter_stitcher import probe
 from swarm.schemas import PanelBlueprint, SegmentManifest
 
 EVIL = '</script><img src=x onerror=alert(1)> & "T" %BOOK%'
 
 
-def project(root, w=640, h=360, n=7, clips=1, stills=True, board=True):
+def project(root, w=640, h=360, n=7, clips=1, stills=True, board=True, peak=-1):
     """A series without models: coloured pictures, and the boxes the animator would have measured."""
     for c in range(1, clips + 1):
         d = root / f"clips/s{c:04d}"
         (d / "panels").mkdir(parents=True)
-        ps = [PanelBlueprint(index=i, seconds=1, framing=["wide", "close", "medium"][i % 3], cast=[{"id": "min"}], speaker="min", line="" if i % 3 == 0 else f"<b>{i}</b> & go", sfx="impact" if i == 3 else "none") for i in range(n)]
+        ps = [PanelBlueprint(index=i, seconds=1, framing=["wide", "close", "medium"][i % 3], cast=[{"id": "min"}], speaker="min", line="" if i % 3 == 0 else f"<b>{i}</b> & go", sfx="impact" if i == 3 else "none", peak=i == peak) for i in range(n)]
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"testsrc=s={w}x{h}:r=12:d={n}", "-pix_fmt", "yuv420p", str(d / "clip.mp4")], check=True)
         for i in range(n if stills else 0):
             Image.new("RGB", (w, h), (30 * i, 90, 200)).save(d / f"panels/{i:03d}.jpg")
@@ -43,13 +43,45 @@ def test_every_panel_once_in_order_and_inside_the_page(tmp_path, w, h):
                 assert art.cut(q, cw, ch_) is not None, "a face or bubble was cut off"
 
 
+def test_units_say_which_parts_make_a_chapter(tmp_path):
+    u = lambda *a: [dict(zip(("mode", "first", "last"), x)) for x in a]
+    assert book.groups([], [1, 2, 3]) == [[1], [2], [3]]
+    assert book.groups(u(("chapter", 1, 6), ("page", 7, 7), ("page", 8, 8), ("clip", 9, 9), ("arc", 10, 22)), list(range(1, 25))) == [[1, 2, 3, 4, 5, 6], [7, 8], [9], [*range(10, 16)], [*range(16, 22)], [22], [23], [24]]
+    assert book.groups(u(("page", 1, 1), ("chapter", 2, 7), ("page", 8, 8)), [1, 2, 3, 8]) == [[1], [2, 3], [8]]
+    p = project(tmp_path / "x", n=4, clips=3, board=False)
+    (p / "project.json").write_text(json.dumps({"units": u(("chapter", 1, 2), ("page", 3, 3))}))
+    book.make(p)
+    data = json.loads(re.search(r"const B=(\{.*?\}),\$=", (p / "book/reader.html").read_text(encoding="utf8"))[1])
+    films = [probe(p / "book" / c["video"]) for c in data["chapters"]]
+    assert len(films) == 2 and films[0]["frames"] == 96 and films[1]["frames"] == 48
+
+
+@pytest.mark.parametrize("w,h", [(640, 360), (360, 640)])
+def test_a_long_chapter_is_30_to_60_pages(tmp_path, w, h):
+    p = project(tmp_path, w, h, 22, clips=6, peak=17)  # one turning point in every part, as the writer makes them
+    (p / "project.json").write_text(json.dumps({"units": [{"mode": "chapter", "first": 1, "last": 6}]}))
+    ch = book.load(p)[1]
+    n = len(book.pages(ch[0]["pics"])) + 1
+    print(f"{len(ch[0]['pics'])} panels of {w}x{h}: {n} pages")
+    assert len(ch) == 1 and len(ch[0]["pics"]) == 132 and 30 <= n <= 60
+
+
+def test_the_epub_plays_each_chapter_unless_told_not_to(tmp_path):
+    p, x = project(tmp_path / "x", clips=2), "{http://www.w3.org/1999/xhtml}"
+    for on in (True, False):
+        book.make(p, video=on)
+        with zipfile.ZipFile(p / "book/book.epub") as z:
+            films = [v for n in z.namelist() if n.endswith("xhtml") for v in ET.fromstring(z.read(n)).iter(x + "video")]
+            assert len(films) == 2 * on and sum(n.endswith(".mp4") for n in z.namelist()) == 2 * on
+            for v in films:
+                assert v.get("poster") and "OEBPS/" + v.get("poster") in z.namelist() and "OEBPS/" + v.find(x + "source").get("src") in z.namelist() and v.find(x + "p").text
+        assert (p / "book/video/s0002.mp4").is_file()
+
+
 def test_peak_gets_its_own_page(tmp_path):
     pics = book.load(project(tmp_path))[1][0]["pics"]
     assert [q.loud for q in pics].index(True) == 3 and [p for p in book.pages(pics) if p[0][0].loud][0][0][3:] == (book.FW, book.FH)
-
-    class Peak(PanelBlueprint):
-        peak: bool = False
-    assert book.picture(Peak(index=0, seconds=1, framing="wide", peak=True), pics[0].file, None, {}).loud
+    assert book.picture(PanelBlueprint(index=0, seconds=1, framing="wide", peak=True), pics[0].file, None, {}).loud
 
 
 def test_files_are_sound_and_text_is_escaped(tmp_path):
@@ -75,7 +107,7 @@ def test_files_are_sound_and_text_is_escaped(tmp_path):
     page = (d / "reader.html").read_text(encoding="utf8")
     assert "<img src=x" not in page and page.count("</script>") == 1 and "http" not in page
     data = json.loads(re.search(r"const B=(\{.*?\}),\$=", page)[1])
-    assert data["title"] == EVIL and all((d / x["src"]).is_file() for x in data["pages"]) and all((d / c["video"]).is_file() for c in data["chapters"])
+    assert data["title"] == EVIL and all((d / x["src"]).is_file() for x in data["pages"]) and all((d / x["src"]).is_file() for c in data["chapters"] for x in c["strip"]) and all((d / c["video"]).is_file() for c in data["chapters"])
     assert book.make(p)["pages"] == r["pages"] and b"/MediaBox [0 0 432 648]" in (d / "book.pdf").read_bytes()
     assert not (p / "book.part").exists() and not (p / "book.old").exists()
 
@@ -88,6 +120,7 @@ def test_old_clips_get_their_pictures_from_the_video(tmp_path):
 
 
 def test_studio_routes(tmp_path):
+    import swarm.api as api
     project(tmp_path / "p/x")
     (tmp_path / "p/x/book.pdf").write_text("outside")
     c, h = TestClient(api.build(tmp_path / "p", tmp_path / "v"), base_url="http://127.0.0.1"), {"x-bear": "1"}
