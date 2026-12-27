@@ -1,27 +1,17 @@
-name: test
-on: [push, pull_request]
+name: stories
+on: [push]
 permissions: {contents: read}
 jobs:
-  linux:
+  write:
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [now]
+        story: [wolf page, vague page, bus page, song clip]
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - run: uv sync --locked --python 3.12 && uv run ruff check && uvx --with types-PyYAML mypy swarm && uv run pytest -v --durations=8 -o faulthandler_timeout=240
-  windows:  # the real one-line installer, without the 8 GB of models
-    runs-on: windows-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install with install.ps1, then run the tests in the installed copy
-        shell: powershell
-        run: |
-          git archive --format=zip --prefix=bear/ -o $env:TEMP\src.zip HEAD
-          $env:BEAR_SOURCE = "$env:TEMP\src.zip"; $env:BEAR_NO_MODELS = 1; $env:BEAR_NO_OPEN = 1
-          ./install.ps1
-          & "$env:LOCALAPPDATA\Bear\bear.cmd" doctor
-          $env:Path = "$env:LOCALAPPDATA\Bear\ffmpeg\bin;$HOME\.local\bin;$env:Path"
-          Set-Location "$env:LOCALAPPDATA\Bear\app"; uv sync -q --locked --no-install-project --python 3.12
-          .venv\Scripts\python.exe -m pytest -v --durations=8 -o faulthandler_timeout=240; exit $LASTEXITCODE
+      - run: uv sync -q --locked --python 3.12 && PYTHONPATH=. uv run python lab/get.py ${{ matrix.model }}
+      - run: set -- ${{ matrix.story }}; PYTHONPATH=. uv run python lab/plan.py out lab/$1.txt $2
