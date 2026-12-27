@@ -108,14 +108,14 @@ def grade(im: np.ndarray, g: dict, seed: int) -> np.ndarray:
 
 SHOT = {"wide": "Wide establishing shot: full bodies, small in the frame, a lot of detailed surroundings",
         "medium": "Medium shot from the waist up",
-        "over_shoulder": "Over-the-shoulder shot: the dark blurred shoulder and back of the head of one person fills one side in front, the other person faces us behind it",
+        "over_shoulder": "Over-the-shoulder shot of two people talking",
         "close": "Close-up of the head and shoulders",
         "extreme_close": "Extreme close-up: only the eyes and the bridge of the nose fill the whole frame",
         "action": "Dynamic action shot with extreme foreshortening, limbs and fists rushing at the camera, motion blur streaks and flying debris"}
 ANGLE = {"eye": "", "low": "Seen from a low angle, looking up.", "high": "Seen from a high angle, looking down.", "dutch": "Strongly tilted camera, the horizon runs diagonally."}
 
 
-SAME = .70  # provisional: the same person scored 0.72 to 0.80, but two different people have reached 0.78, so this only catches clear misses
+SAME = .78  # measured on seven 2D panels of four people: the same person 0.85 to 0.95, different people 0.73 at most. Faces under 60 pixels are not judged.
 
 
 class Eyes:
@@ -184,8 +184,10 @@ class Artist:
     def words(self, p: PanelBlueprint, sheets: dict[str, CharacterSheet], world: str) -> str:
         st, cast = style(), [c for c in p.cast if c.id in sheets]
         n = ["Nobody is visible.", "There is exactly one person.", "There are exactly two people."][len(cast)]
-        people = " ".join(f"{'The person' if len(cast) == 1 else ['The first person', 'The second person'][i]} is the one from {'the reference image' if len(cast) == 1 else 'image ' + str(i + 1)}: {who(sheets[c.id])}; expression: {st['feel'].get(c.emotion, c.emotion)}. Same face, hair and clothes as in the reference, in a new pose." for i, c in enumerate(cast))
-        return (f"One full-frame panel of a Korean action manhwa. {SHOT[p.framing]}. {ANGLE[p.angle]} {n} {people} What happens: {p.action or 'a tense silence'}. "
+        behind = p.framing == "over_shoulder" and len(cast) == 2 and next((c.id for c in cast if c.id != p.speaker), None)
+        people = " ".join(f"{'The person' if len(cast) == 1 else ['The first person', 'The second person'][i]} is the one from {'the reference image' if len(cast) == 1 else 'image ' + str(i + 1)}: {who(sheets[c.id])}; expression: {st['feel'].get(c.emotion, c.emotion)}. Same face, hair and clothes as in the reference, in a new pose." + (" Seen only from behind, large and dark at the edge of the frame, face hidden." if c.id == behind else " Faces us." if behind else "") for i, c in enumerate(cast))
+        shot = SHOT["medium" if p.framing == "over_shoulder" and not behind else p.framing]
+        return (f"One full-frame panel of a Korean action manhwa. {shot}. {ANGLE[p.angle]} {n} {people} What happens: {p.action or 'a tense silence'}. "
                 f"Place: {p.place}, in {world}. Lighting: {st['light'].get(p.mood, p.mood)}. {st['face'] + ' ' if cast and p.framing not in ('wide', 'action') else ''}{st['look']} {st['avoid']}")
 
     def draw(self, p: PanelBlueprint, w: int, h: int, out: Path, sheets: dict, world: str = "") -> dict:
@@ -198,13 +200,21 @@ class Artist:
         for again in range(2):
             im = PAINTER.paint(self.words(p, sheets, world), round(w * k / 16) * 16, round(h * k / 16) * 16, p.seed + 7919 * again, cards)
             boxes, like = self.eyes.match(im, cards)
-            wrong = 2 * max(0, need - sum(b is not None for b in boxes)) + sum(x < SAME for x in like if x is not None) * bool(need)
+            wrong = 2 * max(0, need - sum(b is not None for b in boxes)) + sum(x < SAME for x, b in zip(like, boxes, strict=True) if x is not None and (b[2] - b[0]) * im.shape[1] >= 60) * bool(need)
             if best is None or wrong < best[0]:
                 best = (wrong, im, boxes, like)
             if not wrong:
                 break
         wrong, im, boxes, like = best
         H, W = im.shape[:2]
+        if p.framing == "extreme_close" and (b := next((b for b in boxes if b), None)):
+            # The painter likes to show the whole head, so the eyes are cut out and drawn again at full size.
+            cw = min(1, (b[2] - b[0]) * 1.05) * W
+            ch = cw * H / W
+            x, y = int(np.clip((b[0] + b[2]) / 2 * W - cw / 2, 0, W - cw)), int(np.clip((b[1] + .42 * (b[3] - b[1])) * H - ch / 2, 0, H - ch))
+            crop = cv2.resize(im[y:y + int(ch), x:x + int(cw)], (W, H), interpolation=cv2.INTER_CUBIC)
+            im = PAINTER.paint(f"Redraw this same extreme close-up of the eyes with very fine ink lines and detailed irises. Same person, same expression, same light, same framing. {style()['face']} {style()['avoid']}", W, H, p.seed, [crop])
+            boxes = [None] * len(boxes)
         for b in boxes if p.framing != "extreme_close" else []:
             if b and 40 < (b[2] - b[0]) * W < 260:  # a small face gets few pixels, so it is drawn again larger
                 im = self.redraw(im, b, f"Redraw this same face with much finer ink detail. Same person, same expression, same angle, same light. {style()['face']} {style()['avoid']}", 512, p.seed)
