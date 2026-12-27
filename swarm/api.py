@@ -19,6 +19,7 @@ class Order(BaseModel):
     vertical: bool = False
     title: str = Field("", max_length=60)
     voice: str = Field("", pattern=r"^([a-z][a-z0-9_]{0,23})?$")
+ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,39}")
 
 
 def build(projects: Path = ROOT / "projects", voice_dir: Path | None = None) -> FastAPI:
@@ -33,7 +34,7 @@ def build(projects: Path = ROOT / "projects", voice_dir: Path | None = None) -> 
         return json.loads(f.read_text(encoding="utf8")) if f.is_file() else {}
 
     def folder(name: str) -> Path:
-        if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,39}", name):
+        if not ID.fullmatch(name):
             raise HTTPException(400, "project name: small letters, numbers, - and _")
         return projects / name
 
@@ -55,12 +56,12 @@ def build(projects: Path = ROOT / "projects", voice_dir: Path | None = None) -> 
                 raise HTTPException(409, "Bear is already working. Pause it first.")
             d, old = folder(name), saved(name)
             # The size is fixed by the first clip, because clips of one series are joined without re-encoding.
-            cfg = {"title": name.replace("-", " ").title(), "size": [prof.width, prof.height], "voice": "", **(want or {}), **{k: old[k] for k in ("title", "size") if k in old}}
+            cfg = {"size": [prof.width, prof.height], "voice": "", **(want or {}), **{k: old[k] for k in ("title", "size") if k in old}}
             if want is None:
                 cfg |= old
             now.update(name=name, error="")
             now["log"].clear()
-            s = Swarm(d, prof, tuple(cfg["size"]), None, {"*": cfg["voice"]} if cfg["voice"] else {}, say=lambda x: now["log"].append(x.strip()))
+            s = Swarm(d, prof, tuple(cfg["size"]), None, {"*": cfg["voice"]} if cfg["voice"] else None if not old else {}, say=lambda x: now["log"].append(x.strip()))
             (d / "series.json").write_text(json.dumps(cfg), encoding="utf8")
             plan(s)
             now["swarm"] = s
@@ -69,7 +70,7 @@ def build(projects: Path = ROOT / "projects", voice_dir: Path | None = None) -> 
                 try:
                     s.run()
                     if s.manifests():
-                        s.episode(cfg["title"])
+                        s.episode(cfg.get("title") or s.lore.about()["title"])  # without one, Bear names the story
                 except Exception as e:
                     now["error"] = f"{type(e).__name__}: {e}"
             now["thread"] = threading.Thread(target=work, daemon=True)
@@ -127,9 +128,9 @@ def build(projects: Path = ROOT / "projects", voice_dir: Path | None = None) -> 
     @app.get("/api/status")
     def status(name: str = "my-series"):
         d, cfg = folder(name), saved(name)
-        names = sorted(p.parent.name for p in projects.glob("*/board.db"))
+        names = sorted(p.parent.name for p in projects.glob("*/board.db") if ID.fullmatch(p.parent.name))
         out = {"busy": busy(), "project": now["name"], "error": now["error"], "log": list(now["log"])[-12:], "tier": prof.tier.value, "gpu": prof.gpu_name,
-               "series": [{"id": n, "title": saved(n).get("title", n.replace("-", " ").title())} for n in names], "size": cfg.get("size"), "voice": cfg.get("voice", ""),
+               "series": [{"id": n, "title": saved(n).get("title") or n.replace("-", " ").title()} for n in names], "size": cfg.get("size"), "voice": cfg.get("voice", ""),
                "voices": sorted(p.parent.name for p in voices.root.glob("*/voice.json")), "roles": [{"role": r, "done": 0, "total": 0, "doing": []} for r in ROLE.values()],
                "clips": [], "cast": [], "facts": [], "threads": [], "failed": [], "left": 0, "episode": 0, "book": 0}
         if name not in names:

@@ -301,4 +301,4 @@ def best(default: str, gpu: bool) -> str:
 
 
 def get(name: str, gpu: bool = False):
-    return {"toon3d": lambda: Toon3D(gpu), "painted": lambda: Painted(gpu)}[name]()
+    return {"toon3d": lambda: Toon3D(gpu), "painted": lambda: Painted(gpu)}.get(name, lambda: Toon3D(gpu))()  # an old series may name an artist that is gone

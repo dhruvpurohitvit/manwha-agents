@@ -71,6 +71,7 @@ class CastMember(Strict):
 
 
 class PanelBlueprint(Strict):
+    model_config = ConfigDict(extra="ignore")  # panels saved by an older version may hold fields that are gone
     index: int
     seconds: float = Field(ge=0.8, le=8)
     framing: Framing

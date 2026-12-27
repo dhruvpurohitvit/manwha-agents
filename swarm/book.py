@@ -408,6 +408,8 @@ def make(project: Path, bleed: bool = False) -> dict:
         sheets.append((lambda n, c=c, q=face: art.opener(c, q), c["name"], i))
         sheets += [(lambda n, x=x: art.grid(x, n), " ".join(f"Panel {k + 1}: {q[0].alt}" for k, q in enumerate(x)), i) for x in c["cells"]]
     out, tmp, old = project / "book", project / "book.part", project / "book.old"
+    if old.exists() and not out.exists():  # the last run stopped between the two renames
+        old.replace(out)
     for d in (tmp, old):
         shutil.rmtree(d, ignore_errors=True)
     for d in ("pages", "video", "print"):

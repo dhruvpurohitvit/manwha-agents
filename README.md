@@ -24,6 +24,7 @@ With a graphics card (Windows or Linux) new series are **painted**: a hidden 3D 
 bear make "Jin returns to the rooftop to face Min" --panels 24
 bear make "Hana shows them the notebook"      # continues the same series
 bear ideas "deep sea"                         # story ideas from real facts (goes online)
+bear book                                     # PDF, EPUB and a page-turn reader with the video inside
 bear resume                                   # carries on after a stop or crash
 bear clone me my_voice.wav --speaker "My name" --i-have-permission
 bear make "Jin tells the truth" --voice '*=me' # your voice plays every role
@@ -31,15 +32,18 @@ bear make "Jin tells the truth" --voice '*=me' # your voice plays every role
 Clone only your own voice, or one you have permission to use. Voices stay on your computer.
 
 ## What you get
-`episode.mp4` with chapters, a scrolling webtoon strip per clip, and YouTube timestamps, all in `projects/`.
+`episode.mp4` with chapters, a scrolling webtoon strip per clip, YouTube timestamps, and a book (PDF, EPUB and an offline reader that also plays the video), all in `projects/`.
+
+Every clip opens in the middle of trouble, raises a question, overturns something you believed and stops on a cliffhanger. Later clips answer an older question first. Short clips use fewer of these parts.
 
 ## How it works
 Seven small workers share one SQLite board. See [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Honest limits
-- Every new story gets its own three people, clothes, voices and world, built on five 3D bodies and seven places. The painter changes how they look; the body shapes repeat. New people cannot join a series later yet.
+- Every new story gets its own two to five people, clothes, voices and world, built on five 3D bodies and seven places. The painter changes how they look; the body shapes repeat. Somebody you name in a later clip joins the cast.
 - The painter has been tested on a processor only. Speed and memory on real graphics cards are not measured yet.
-- Dialogue comes from a small 2B model: coherent, sometimes plain.
+- Dialogue comes from a small 2B model: usually on topic, sometimes plain or odd. Read it before you publish.
+- Full-page pictures in the book print at well under 300 dpi.
 - Voice cloning is English only.
 - Videos carry an "AI-generated" note in the file details.
 

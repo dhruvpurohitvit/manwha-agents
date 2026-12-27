@@ -277,3 +277,16 @@ def test_download_carries_on_and_must_match(tmp_path, monkeypatch):
         m.fetch(f"http://127.0.0.1:{s.server_port}/", tmp_path / "b.bin")
     assert not (tmp_path / "b.bin").exists() and not (tmp_path / "b.bin.part").exists()
     s.shutdown()
+
+
+def test_series_from_an_older_bear_still_opens(tmp_path):
+    PanelBlueprint(index=0, seconds=2, framing="wide", action="gone since")
+    (tmp_path / "s").mkdir()
+    (tmp_path / "s/project.json").write_text('{"size": [640, 360], "fps": 24, "art": "comfyui", "clone": {}}')
+    assert isinstance(Swarm(tmp_path / "s", probe(), say=lambda x: None).art, Toon3D)
+
+
+def test_a_run_closes_its_artist(tmp_path):
+    s, shut = Swarm(tmp_path / "s", probe(), say=lambda x: None), []
+    s.art.close = lambda: shut.append(1)
+    assert s.run() and shut == [1]
