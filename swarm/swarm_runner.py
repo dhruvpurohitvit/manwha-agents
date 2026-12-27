@@ -298,4 +298,4 @@ class Swarm:
         return [SegmentManifest.model_validate_json(f.read_text(encoding="utf8")) for f in sorted((self.dir / "clips").glob("s*/manifest.json"))]
 
     def episode(self, title: str) -> dict:
-        return stitch(self.manifests(), self.dir / "episode.mp4", title, units=self.units)
+        return stitch(self.manifests(), self.dir / "episode.mp4", title, every=6, units=self.units)

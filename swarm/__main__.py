@@ -67,6 +67,7 @@ def downloads(p: Profile, clone: bool = False) -> list[tuple[str, Path]]:
     out = [(hf(q["repo"], q["file"]), MODELS / q["file"])]
     out += [(k["url"] + f, MODELS / "kokoro" / f) for f in k["files"]]
     out += [(f["url"], MODELS / f"face/{name}.onnx") for name, f in m["face"].items()]
+    out += [(f["url"], MODELS / f"{name}.onnx") for name, f in m["film"].items()]
     out += [(hf(d["repo"], d["file"]), MODELS / "depth" / Path(d["file"]).name)]
     out += [(f"https://github.com/ggml-org/llama.cpp/releases/download/{m['llama']['tag']}/{llama}", MODELS / "packs" / llama)]
     out += [(hf(f["repo"], f["file"]), MODELS / "painter" / Path(f["file"]).name) for f in c["files"].values()]

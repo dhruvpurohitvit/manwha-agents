@@ -28,7 +28,7 @@ def test_contracts():
     with pytest.raises(ValidationError):
         VoiceProfile(id="a", kind="clone", reference="x.wav", speaker_name="A", consent="")
     with pytest.raises(ValidationError):
-        PanelBlueprint(index=0, seconds=2, framing="clash", cast=[CastMember(id="jin")])
+        PanelBlueprint(index=0, seconds=2, framing="close", cast=[CastMember(id="jin"), CastMember(id="jin")])
 
 
 def test_one_voice_plays_many_roles(tmp_path):
@@ -142,7 +142,7 @@ def test_memory_over_time(tmp_path):
 
 
 def test_repairs_and_template(tmp_path):
-    raw = dict(framing="clash", angle="eye", location="street", mood="night", speaker="ghost", line=' "Run" ', sfx="none", cast=[{"id": "jin", "pose": "stand", "emotion": "calm"}, {"id": "ghost", "pose": "stand", "emotion": "calm"}])
+    raw = dict(framing="over_shoulder", angle="eye", mood="night", speaker="ghost", line=' "Run" ', sfx="none", cast=[{"id": "jin", "emotion": "calm"}, {"id": "ghost", "emotion": "calm"}])
     p = finish_panel(raw, 0, 1, {"jin"}, None)
     assert p.framing == "medium" and [c.id for c in p.cast] == ["jin"] and p.line == "Run." and p.speaker == "narrator"
     l = Lore(Blackboard(tmp_path / "b.db"))

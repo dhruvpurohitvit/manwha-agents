@@ -23,3 +23,6 @@ face:   # find faces, and tell if two drawings show the same person; 195 MB, pro
 listen:   # speaking instead of typing: English, on the processor
   small: {repo: Systran/faster-whisper-small.en, mb: 486, licence: MIT, files: [config.json, tokenizer.json, vocabulary.txt, model.bin]}
   large: {repo: Systran/faster-distil-whisper-large-v3, mb: 1517, licence: MIT, files: [config.json, preprocessor_config.json, tokenizer.json, vocabulary.json, model.bin]}
+film:   # cut the figure out and paint what is behind it, so the camera can move between them; 274 MB, processor only
+  matte/birefnet_lite: {url: "https://huggingface.co/senty-au/BiRefNet_lite-ONNX-dynamic/resolve/main/onnx/model.onnx", licence: MIT}
+  fill/inpainting_lama_2025jan: {url: "https://huggingface.co/opencv/inpainting_lama/resolve/main/inpainting_lama_2025jan.onnx", licence: Apache-2.0}
