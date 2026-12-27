@@ -2,9 +2,9 @@
 
 Type an idea, from one line to a full chapter plan. Bear writes, draws, voices and films a coloured manhwa on your own computer, and remembers it for the next episode. Free, no API key, and offline after setup.
 
-![A thriller page made by Bear](docs/sample.jpg)
+![A page of The Song in the Piano, made by Bear](docs/sample.jpg)
 
-[Watch the 19-second film](docs/teaser.mp4). Bear painted, voiced, lettered and filmed it. The panels came from painting tests, so this short script was written by hand to fit them.
+[Watch the 21-second film](docs/teaser.mp4). From a seven-sentence plan, Bear wrote, painted, voiced, lettered and filmed both chapters.
 
 ## Install
 **Windows** (PowerShell):
