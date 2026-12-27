@@ -82,6 +82,10 @@ SHOTS = [
 MOVES = r"\b(runs?|sprints?|leaps?|jumps?|lunges?|tackles?|shoves?|punch\w*|kicks?|swings?|slams?|smash\w*|throws?|hurls?|dives?|chases?|crash\w*|falls?|tumbles?|dodges?|slashes|stabs?|wrestles?)\b"
 NOISES = {"CRASH": r"smash\w*|shatter\w*|crash\w*|breaks?", "SLAM": r"slams?", "THUD": r"punch\w*|kicks?|tackles?|falls?|tumbles?|drops?|collapses", "BOOM": r"explo\w+", "BANG": r"fires|shoots|gun ?shot", "KNOCK": r"knocks?",
           "RING": r"rings?", "CLICK": r"clicks?|unlocks?|locks?", "RIP": r"rips?|tears (?:up|off|open|the)", "SPLASH": r"splash\w*", "CREAK": r"creaks?", "CLAP": r"claps?|slaps?"}
+SMALL = r"\b(loud|noisy|noise|quiet|silent|wet|damp|dry|dark|darkness|bright|light|lights|cold|hot|warm|freezing|rain|raining|snow|wind|windy|fog|foggy|storm|weather|smells?)\b"
+FIGHT = r"\b(punch\w*|kicks?|shoves?|tackles?|slaps?|stabs?|strangles?|chokes?|headbutts?|wrestles?|beats)\b"
+CLASHING = r"\b(shoulder|elbow|knee|hip|back|chest|foot|leg)\b.*\b(into|against|in|on)\b.*\b(face|eyes?|mouth|nose|neck)\b"  # no painter can draw it
+WHOLE = r"\b(walks?|stands?|sits?|steps?|kneels?|crouch\w*|climbs?|paces?|legs?|feet|foot|runs?|turns around)\b"  # needs more than a face
 HITS = {"CRASH", "SLAM", "THUD", "BOOM", "BANG"}
 
 
@@ -126,6 +130,8 @@ def people(w: Writer, text: str) -> list[dict]:
                      others={"type": "array", "items": _obj(**who, state={"enum": ["alive", "dead"]}, name={"type": "string", "maxLength": 20}), "minItems": max(0, 2 - len(names)), "maxItems": 4}), 7, 60 * len(names) + 260, .1)
     out = [{"who": p["who"], "gender": p["gender"], "name": n} for n, p in got["names"].items() if p["is"] == "character"]
     for p in got["others"]:
+        if not words(p["who"]) & words(text):
+            continue  # invented
         if p.get("state") == "dead" and re.search(r"\b(dead|killed|murder\w*|body|corpse)\b", text, re.I):
             continue  # the story is about them, but they cannot act in it
         n = p["name"].strip()
@@ -140,15 +146,16 @@ def people(w: Writer, text: str) -> list[dict]:
 
 def person(role: list[str], name: str = "", gender: str = "", start: str = "A-Z", job: str = "") -> dict:
     """The form for one character. Everything about the looks is free text: any age, build, people and clothes."""
-    kinds = [k for k, g in (("man", "he"), ("woman", "she"), ("boy", "he"), ("girl", "she"), ("robot", ""), ("animal", ""), ("creature", "")) if not g or g == (gender or g)]
+    from .lore import BUILDS, COLOURS, CUTS, HAIRS
+    colour, wear = {"enum": COLOURS}, _text(3, 26, "a-z")
     return {"any": [_obj(job={"enum": [job]} if job else _text(4, 60), role={"enum": [r]}, gender={"enum": [g]}, name={"enum": [name]} if name else _text(2, 18, start), trait={"enum": [t for t in TRAITS if r == "antagonist" or t not in HARSH]},
-                    wants=_text(8, 70), talks=_text(10, 60), kind={"enum": [k for k in kinds if k not in (("woman", "girl") if g == "he" else ("man", "boy"))]}, age={"type": "integer"},
-                    look=_text(15, 80), body=_text(12, 70), face=_text(15, 90), outfit=_text(20, 110)) for r in role for g in ([gender] if gender else ["he", "she"])]}
+                    wants=_text(8, 70), talks=_text(10, 60), age={"type": "integer"}, origin=_text(3, 16), build={"enum": BUILDS}, hair={"enum": HAIRS}, cut={"enum": CUTS}, face=_text(15, 80),
+                    top_colour=colour, top=wear, legs_colour=colour, legs=wear, shoes_colour=colour, shoes=wear) for r in role for g in ([gender] if gender else ["he", "she"])]}
 
 
 HOW = ("job: their work, or their family tie to a named person. protagonist: the main person. antagonist: who stands in the way. ally: on the main person's side. wants: one thing or deed that can be seen, from the IDEA. "
-       "talks: long or short sentences, and the attitude towards others. kind: man, woman, boy or girl for every human being. look: ethnicity or species, then hair or fur with cut and exact colour. body: height, build and posture. face: its shape, eyes with colour, nose, skin and one mark. "
-       "outfit: each piece of clothing with its exact colour and cloth, right for the job, the place and the time. Names are simple and fit the setting. No two people share an age, build, hair, face, outfit or way to talk. ")
+       "talks: long or short sentences, and the attitude towards others. origin: the people they come from, one word. face: shape, eyes with colour, nose and one mark. "
+       "top, legs, shoes: one plain piece of clothing each, in one to three words, right for the job, the place and the time. Names are simple and fit the setting. No two people share an age, build, hair, clothes or way to talk. ")
 
 
 def invent(w: Writer, premise: str) -> dict:
@@ -164,7 +171,7 @@ def invent(w: Writer, premise: str) -> dict:
                 questions={"type": "array", "items": _text(15, 90), "minItems": 2, "maxItems": 2})
     for retry in range(2):
         out = w.ask(text, form, 7 + retry, 300 + 340 * len(known))
-        if not any(alike(a[k], b[k]) for i, a in enumerate(out["cast"]) for b in out["cast"][:i] for k in ("look", "outfit")):
+        if not any(a[k] == b[k] and a["top_colour"] == b["top_colour"] for i, a in enumerate(out["cast"]) for b in out["cast"][:i] for k in ("top",)) and len({(c["build"], c["hair"], c["cut"]) for c in out["cast"]}) == len(known):
             break  # two people who look the same would be drawn the same
     return out
 
@@ -245,6 +252,8 @@ def fault(line: str, who: str, to: str, does: str, event: str, before: list[dict
         return "starts like two earlier lines"
     if len(said) > 2 and any(len(said & words(x)) >= .7 * len(said) for x in (does, event)):
         return "only says what the picture shows"
+    if re.search(SMALL, line, re.I) and not re.search(r"\b(you|your|yours|we|us|let's)\b|\?", line, re.I) and not (to and re.search(rf"\b{re.escape(to)}\b", line)):
+        return "small talk about noise, light or weather, not aimed at anybody"
     if echoes(line, ""):
         return "copied from the instructions"
     if to and len(talk) > 1 and talk[-1]["who"] == talk[-2]["who"] == who and talk[-2].get("scene"):
@@ -477,7 +486,7 @@ def plot(w: Writer, brief: dict, n: int, seed: int) -> dict:
     if prev and not said:
         beats[0]["mood"] = prev["mood"]
     same_place(beats, prev.get("place", ""))
-    return dict(head=head, parts=parts, beats=beats, owed=owed, said=said, first=first, wrong=wrong if twist else "")
+    return dict(head=head, parts=parts, beats=beats, owed=owed, said=said, first=first, wrong=wrong if twist else "", shown=with_names(beats[0]["event"], brief, first))
 
 
 def fights(brief: dict) -> bool:
@@ -510,11 +519,11 @@ def write_scene(w: Writer, brief: dict, plan: dict, now: list, done: list[dict],
     """The drafts of some panels, then the script doctor: code finds faults, the model rewrites, code keeps only lines without a fault."""
     first, head, state = plan["first"], plan["head"], tell(brief)
     last = (brief.get("previous") or {}).get("last_line", "")
-    how = {"hook": "Start in the middle of it, without greetings.", "reversal": f"In the last panel somebody lets this slip: {head.get('truth', '')}", "payoff": f"Somebody says the answer: {head['answer']}" if plan["owed"] else "", "cliff": "Stop at the worst moment: nobody solves or explains it."}
+    how = {"hook": "The first panels show exactly this and nothing else." if plan["said"] else "Start in the middle of it, without greetings.", "reversal": f"In the last panel somebody lets this slip: {head.get('truth', '')}", "payoff": f"Somebody says the answer: {head['answer']}" if plan["owed"] else "", "cliff": "Stop at the worst moment: nobody solves or explains it."}
     slots = [(f, kind, part, beat, j + 1 == len(sh)) for part, beat, sh in now for j, (f, kind) in enumerate(sh)]
     text, i = "", 0
     for part, beat, sh in now:
-        text += f"At {beat['place']}: {beat['event']} {how.get(part, '')}\n" + "".join(f"{i + j + 1}. {f}, {kind}\n" for j, (f, kind) in enumerate(sh))
+        text += f"At {beat['place']}: {plan['shown'] if part == 'hook' else beat['event']} {how.get(part, '')}\n" + "".join(f"{i + j + 1}. {f}, {kind}\n" for j, (f, kind) in enumerate(sh))
         i += len(sh)
     old = [d for d in done if d["line"]]
     context = (f"{state}\n\n" + (f"THIS CLIP: {plan['said']}\n" if plan["said"] else "") + (plan["wrong"] + ".\n" if plan["wrong"] else "") +
@@ -580,12 +589,19 @@ def direct(rows: list[dict], brief: dict, plan: dict) -> list[dict]:
     red = fast = max(1, len(rows) // 6)  # red light and action shots are for the few hardest panels
     raw = []
     for x in rows:
-        me, action = back.get(x["who"], x["who"]), f"{x['who']} {x['does']}".strip(" .,")
+        me = back.get(x["who"], x["who"])
+        if re.search(CLASHING, x["does"], re.I) or not hot and re.search(FIGHT, x["does"], re.I) and any(n in x["does"] for n in back):
+            x["does"] = f"leans towards {x['to']}" if x["to"] and x["to"] != x["who"] else "stands still, both fists closed"
+        action = f"{x['who']} {x['does']}".strip(" .,")
         named = [i for n, i in back.items() if i != me and re.search(rf"\b{re.escape(n)}\b", x["does"])]
         other = (named or [back[x["to"]]] if named or x["to"] in back and x["to"] != x["who"] else [None])[0]
         framing = x["framing"]
         if hot and fast and x["kind"] == "silent" and re.search(MOVES, x["does"], re.I):
             framing, fast = "action", fast - 1
+        if framing in ("close", "extreme_close") and re.search(WHOLE, x["does"], re.I) and (not raw or raw[-1]["framing"] != "medium"):
+            framing = "medium"
+        if framing == "over_shoulder" and not other:
+            framing = "medium" if not raw or raw[-1]["framing"] != "medium" else "close"
         two = other and (framing in ("over_shoulder", "action") or framing in ("medium", "wide") and named)
         mood = next((c["emotion"] for r in reversed(raw) for c in r["cast"] if c["id"] == other), "determined")
         noise = next((k for k, v in NOISES.items() if re.search(rf"\b({v})\b", x["does"], re.I)), "")
@@ -597,7 +613,23 @@ def direct(rows: list[dict], brief: dict, plan: dict) -> list[dict]:
                         speaker="narrator" if x["kind"] == "tells" else me if x["line"] else "none", line=x["line"],
                         delivery="thought" if x["kind"] == "thinks" else "shout" if x["line"].endswith("!") and x["feels"] in ("angry", "shocked", "afraid") else "whisper" if x["feels"] in ("afraid", "sad") and framing in ("close", "extreme_close") else "speech",
                         sfx="heartbeat" if framing == "extreme_close" and x["feels"] in ("afraid", "shocked") else "wind" if framing == "wide" else "none"))
+    if plan["said"] and raw:  # the first picture is the user's sentence, with the names of the people in it
+        raw[0] |= {"action": plan["shown"], "framing": "wide" if raw[0]["framing"] == "action" else raw[0]["framing"], "noise": ""}
+        there = [i for n, i in back.items() if re.search(rf"\b{re.escape(n)}\b", plan["shown"])][:2]
+        raw[0]["cast"] = [{"id": i, "emotion": next((x["feels"] for x in rows if back.get(x["who"]) == i), "calm")} for i in there] or raw[0]["cast"]
+        if len(raw[0]["cast"]) == 2 and raw[0]["framing"] == "extreme_close":
+            raw[0]["framing"] = "wide"
     return raw
+
+
+def with_names(sentence: str, brief: dict, first: dict) -> str:
+    """The user's sentence, where the people carry the names they got."""
+    for c in brief["cast"]:
+        job, name = re.search(r", (?:protagonist|antagonist|ally)\. (.*?), [^,]+\. Wants", c), first[c.split(":")[0]]
+        if job and name not in sentence:
+            core = re.sub(r"^(an?|the|his|her|their) ", "", job[1], flags=re.I)
+            sentence = re.sub(rf"\b((?:an?|the|his|her|their) (?:\w+ )?)?{re.escape(core)}\b", lambda m: f"{m[0]} {name}", sentence, count=1, flags=re.I)
+    return whole(sentence, 180)
 
 
 def write_segment(w: Writer, brief: dict, n: int, seed: int, note=lambda s: None) -> tuple[list[PanelBlueprint], StoryStateHandoff, dict]:

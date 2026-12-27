@@ -27,11 +27,22 @@ def whole(t: str, limit: int) -> str:
     return re.sub(r"( (and|or|with|a|an|the|of|to|in|for|on|by|from|at|as|her|his|their))+$", "", t.strip(" ,.;-"))
 
 
-def describe(c: dict) -> str:
-    """Who this is at a glance. The painter reads the same words in every panel."""
-    human = c["kind"] in ("man", "woman", "boy", "girl")
-    who = f"{c['age']}-year-old {c['kind']}" if human else c["kind"]
-    return f"{'an' if re.match('[aeiou]|8|11-|18-', who) else 'a'} {who}, {c['look']}"
+BUILDS = ["slim", "lean", "average", "athletic", "muscular", "stocky", "heavy", "tall and thin", "tall and broad", "short and slight", "short and round"]
+HAIRS = ["jet-black", "dark brown", "chestnut brown", "copper red", "ash-blond", "golden blond", "silver-grey", "snow-white", "dark navy-blue", "wine-red"]
+CUTS = ["short", "cropped", "messy short", "slicked-back", "chin-length", "shoulder-length", "long straight", "long wavy", "curly", "braided", "tied-back", "side-parted"]
+COLOURS = ["black", "charcoal", "slate grey", "white", "cream", "beige", "mustard yellow", "burnt orange", "brick red", "wine red", "rose pink", "violet", "navy blue", "sky blue", "teal", "olive green", "forest green", "chocolate brown", "silver", "gold"]
+BEINGS = r"\b(robot|android|drone|cyborg|cat|kitten|dog|puppy|wolf|fox|owl|crow|raven|bird|goose|duck|horse|rabbit|mouse|rat|bear|tiger|lion|monkey|snake|dragon|fish|frog|ghost|demon|vampire|mermaid|alien|monster|goblin|elf|fairy|golem)\b"
+
+
+def describe(c: dict) -> dict:
+    """What the painter reads in every panel. It starts with plain words from code; only what the user's words name is not human."""
+    young, being = c["age"] < 18, re.search(BEINGS, c["job"], re.I)
+    who = {"he": "boy" if young else "man", "she": "girl" if young else "woman"}[c["gender"]]
+    human = f"{'an' if str(c['age'])[0] == '8' or c['age'] in (11, 18) else 'a'} {c['age']}-year-old {who}, {c['build']} build, {c['origin']}, {c['cut']} {c['hair']} hair"
+    if being and being[1].lower() not in ("ghost", "demon", "vampire", "mermaid", "alien", "elf", "fairy", "monster", "goblin"):
+        return dict(look=f"a {being[1].lower()} that is not human, {c['hair']}", body=f"{c['build']} build", face=whole(c["face"], 80), outfit=f"no clothes, only a {c['top_colour']} scarf")
+    return dict(look=human + (f", a {being[1].lower()}" if being else ""), body=f"{c['build']} build", face=whole(c["face"], 80),
+                outfit=", ".join(f"{c[k + '_colour']} {whole(c[k], 26)}" for k in ("top", "legs", "shoes")))
 
 
 def embed(text: str) -> bytes:
@@ -135,7 +146,7 @@ class Lore:
         first = ("older_man" if c["gender"] == "he" else "older_woman") if c["age"] >= 60 else VOICES[c["gender"], c["role"]]
         return CharacterSheet(id=cid, name=name, gender=c["gender"], role=c["role"], traits=[whole(c["job"], 60), c["trait"]], want=whole(c["wants"], 70), talks=whole(c["talks"], 80),
                               voice=free([first] + [v for (g, _), v in VOICES.items() if g == c["gender"] and v != first] + ["neutral_protagonist"] * (c["gender"] == "he"), {x.voice for x in cast}),
-                              look=describe(c | {"look": whole(c["look"], 80)}), body=whole(c["body"], 70), face=whole(c["face"], 90), outfit=whole(c["outfit"], 110))
+                              **describe(c))
 
     def learn(self, segment: int, news: dict) -> list[str]:
         """Code decides what becomes true. A death counts from the next clip, because this one shows it."""

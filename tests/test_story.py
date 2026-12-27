@@ -26,9 +26,9 @@ class Fake:
         return self.out.pop(0)
 
 
-def person(name, gender, role, hair="black"):
-    return dict(name=name, gender=gender, role=role, job="Clerk", trait="patient", wants="To keep the plant", talks="Short and dry", kind="man" if gender == "he" else "woman", age=44,
-                look=f"Indian, {hair} hair", body="Tall and thin", face="Round face, brown eyes", outfit=f"{hair} overalls")
+def person(name, gender, role, colour="black", job="Clerk"):
+    return dict(name=name, gender=gender, role=role, job=job, trait="patient", wants="To keep the plant", talks="Short and dry", age=44, origin="Indian", build={"black": "slim", "red": "heavy"}.get(colour, "lean"), hair="jet-black", cut="short",
+                face="Round face, brown eyes", top_colour=colour, top="shirt", legs_colour="navy blue", legs="jeans", shoes_colour="white", shoes="sneakers")
 
 
 def panel(who, line, to="Ravi", does="lifts the pot"):
@@ -76,7 +76,7 @@ def test_any_story_gets_its_own_cast(lore):
     c = lore.characters()
     assert set(c) == {"asha", "ravi", "bose"}
     assert len({x.voice for x in c.values()}) == 3
-    assert c["asha"].look == "a 44-year-old woman, Indian, black hair" and c["ravi"].outfit == "red overalls" and c["bose"].body and c["bose"].face
+    assert c["asha"].look.startswith("a 44-year-old woman, slim build, Indian") and c["ravi"].outfit == "red shirt, navy blue jeans, white sneakers" and c["bose"].body and c["bose"].face
     assert lore.about()["title"] == "Leaf" and len(lore.open_threads()) == 2
     lore.ensure_bible(Fake(), "something else")  # a second clip never asks again
 
@@ -139,9 +139,9 @@ def test_who_died(text, dead):
 def test_dead_people_stay_out_and_comedy_has_no_punch(lore):
     lore.add_fact(Fact(subject="ravi", predicate="status", object="dead", since=2))
     w = Fake(plan(["The tea room", "The road", "The tea room"], 2), scene(6, "Asha", "Mr. Bose"))
-    w.out[-1]["panels"][0]["does"] = "punches the desk"
+    w.out[-1]["panels"][1]["does"] = "kicks the desk"
     panels, _, _ = write_segment(w, lore.brief(2, "The key"), 6, 1)
-    assert not any(c.id == "ravi" for p in panels for c in p.cast) and not any(p.framing == "action" for p in panels) and panels[0].noise == "THUD"
+    assert not any(c.id == "ravi" for p in panels for c in p.cast) and not any(p.framing == "action" for p in panels) and panels[1].noise == "THUD"
 
 
 def test_empty_lists_are_allowed_by_the_grammar():
@@ -309,3 +309,45 @@ def test_part_two_goes_on_from_a_finished_part_one(tmp_path, first, second):
     d = json.loads(saved)
     assert l.checkpoint(1, f).read_text(encoding="utf8") == saved == l.checkpoint(1, tmp_path / "again.json").read_text(encoding="utf8")  # later parts change nothing in it
     assert [c["voice"] for c in d["characters"]] == [c.voice for c in sheets.values()] and d["handoff"]["place"] == one[-1].place and len(d["open"]) == 2 and d["facts"][0]["object"] == "a brass key"
+
+
+def test_only_the_users_words_make_somebody_not_human():
+    from swarm.lore import describe
+    p = person("Pip", "he", "ally")
+    assert describe(p | {"job": "A night bus driver"})["look"].startswith("a 44-year-old man, slim build") and describe(p | {"job": "a runaway drone"})["look"].startswith("a drone")
+
+
+def test_people_who_are_not_in_the_text_are_left_out():
+    assert [p["who"] for p in people(Fake(who([("A wise owl", "she", ""), ("night bus driver", "he", ""), ("the same passenger", "she", "")])), "A night bus driver finds that the same passenger gets on at every stop.")] == ["night bus driver", "the same passenger"]
+
+
+@pytest.mark.parametrize("size", [5, 12, 22])
+def test_the_users_people_and_event_are_in_the_first_picture(tmp_path, size):
+    text = "A night bus driver finds that the same passenger gets on at every stop."
+    l = Lore(Blackboard(tmp_path / "b.db"))
+    l.ensure_bible(Fake(who([("night bus driver", "he", ""), ("the same passenger", "she", "")]), {**BIBLE, "cast": [person("Jun", "he", "protagonist", "red", "night bus driver"), person("Ara", "she", "antagonist", "black", "the same passenger"), person("Bo", "he", "ally", "grey")]}), text)
+    parts = structure(size, 1, False)
+    head = dict(truth="Ara died.", beats={x: dict(event=f"Jun{i} counts{i} coins{i}", place="Bus aisle", mood="night") for i, x in enumerate(parts)}, question="Who is she", summary="Jun drives.")
+    rows = [panel("Jun" if i % 2 else "Ara", f"alpha{i} beta{i}.", "Ara" if i % 2 else "Jun", f"kicks {'Ara' if i % 2 else 'Jun'} hard{i} low{i}") for i in range(size)]
+
+    class F2(Fake):
+        def ask(self, user, schema, *a, **k):
+            return dict(panels=[rows.pop(0) for _ in schema["properties"]["panels"]["each"]]) if "panels" in schema["properties"] else super().ask(user, schema, *a, **k)
+    p = write_segment(F2(head, head), l.brief(1, text), size, 1)[0]
+    assert "night bus driver Jun" in p[0].action and "passenger Ara" in p[0].action and "every stop" in p[0].action and {c.id for c in p[0].cast} == {"jun", "ara"} and p[0].framing != "action"
+    assert not any("kicks" in x.action for x in p)  # a comedy has no brawl
+
+
+@pytest.mark.parametrize("line,good", [("That's so loud and wet.", 0), ("It's too dark to see!", 0), ("The rain is cold.", 0), ("Turn off your light, I know you.", 1), ("Why is it so quiet, Asha?", 1), ("Give me the ticket.", 1)])
+def test_small_talk_needs_a_target(line, good):
+    assert (fault(line, "Ravi", "Asha", "", "", []) == "") == bool(good)
+
+
+def test_an_action_fits_its_framing(lore):
+    f = Fake(plan(["The tea room", "The road"] * 2), scene())
+    for x in f.out[1]["panels"]:
+        x |= {"does": x["does"].replace("lifts one", "walks past the")}
+    f.out[1]["panels"][5]["does"] = "pushes a shoulder into the face of Ravi"
+    p = write_segment(f, lore.brief(1, "Asha hides the plant"), 12, 1)[0]
+    assert "shoulder" not in p[5].action and all(len(x.cast) == 2 for x in p if x.framing == "over_shoulder")
+    assert not any(x.framing == "extreme_close" and "walks" in x.action for x in p)
