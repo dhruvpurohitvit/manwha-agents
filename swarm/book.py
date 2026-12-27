@@ -1,7 +1,7 @@
 """A series as a book: a 6x9 inch print PDF, a fixed-layout EPUB 3, and an offline reader that also plays each chapter's video."""
 from __future__ import annotations
 import functools, html, io, itertools, json, math, os, random, shutil, statistics, subprocess, time, uuid, zipfile
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 from .lettering import FONTS, wrap
@@ -25,6 +25,9 @@ class Pic:
     safe: tuple | None  # the part that holds faces and bubbles, in fractions. None: nothing to protect
     alt: str
     loud: bool = False
+    faces: tuple = ()
+    words: tuple = ()  # the bubble, with its spikes
+    view: tuple | None = None  # use only this part of the file
 
     @property
     def lo(self) -> float:
@@ -81,7 +84,8 @@ def load(project: Path) -> tuple[str, list[dict]]:
             frames(d, res)
         pics = [picture(p, f, r, names) for p, f, r in zip(m.panels, stills, res)]
         if not any(x.loud for x in pics):
-            for x in [x for x in pics if x.p.framing == "clash"][:1] or [x for x in pics if x.p.sfx == "impact"][:1]:
+            n = len(pics)  # an impact panel becomes the splash, unless that would leave one panel alone on a page
+            for x in sorted((x for i, x in enumerate(pics) if (x.p.framing == "clash" or x.p.sfx == "impact") and i != 1 and i != n - 2), key=lambda x: x.p.framing != "clash")[:1]:
                 x.loud = True
         name = clean(m.title)
         out.append({"id": d.name, "n": m.segment, "name": f"Chapter {m.segment}" + ("" if name == f"Part {m.segment}" else f": {name}"), "sub": "" if name == f"Part {m.segment}" else name, "pics": pics, "video": d / "clip.mp4"})
@@ -91,16 +95,39 @@ def load(project: Path) -> tuple[str, list[dict]]:
 def picture(p: PanelBlueprint, file: Path, r: dict | None, names: dict) -> Pic:
     with Image.open(file) as im:
         a = im.width / im.height
+    faces = words = ()
     if r is None or p.framing == "clash":  # unknown contents, or a big sound word: show all of it
         safe = (.03, .03, .97, .97)
     else:  # a face box has no hair in it, an angry bubble has spikes, and the camera has moved a little since they were measured
-        boxes = [(x0, y0 - (y1 - y0) * .35, x1, y1) for x0, y0, x1, y1 in r.get("faces") or []] + [(x0 - (x1 - x0) * .1, y0 - (y1 - y0) * .1, x1 + (x1 - x0) * .1, y1 + (y1 - y0) * .1) for x0, y0, x1, y1 in ([r["bubble"]["box"]] if r.get("bubble") else [])]
-        safe = (max(0, min(b[0] for b in boxes) - .02), max(0, min(b[1] for b in boxes) - .02), min(1, max(b[2] for b in boxes) + .02), min(1, max(b[3] for b in boxes) + .02)) if boxes else None
+        grow = lambda b, x, up, down: (b[0] - (b[2] - b[0]) * x, b[1] - (b[3] - b[1]) * up, b[2] + (b[2] - b[0]) * x, b[3] + (b[3] - b[1]) * down)
+        faces, spike = tuple(r.get("faces") or []), .1 * any(c.id == p.speaker and c.emotion in ("angry", "shocked") for c in p.cast)
+        words = (grow(r["bubble"]["box"], spike, spike, spike),) if r.get("bubble") else ()
+        keep = [grow(b, .15, .4, .1) for b in faces] + list(words)
+        lo, hi = zip(*[(b[:2], b[2:]) for b in keep]) if keep else ((), ())
+        safe = (*(max(0, min(x) - .02) for x in zip(*lo)), *(min(1, max(x) + .02) for x in zip(*hi))) if lo else None
     who = lambda i: names.get(i) or i.replace("_", " ").title()
     alt = f"{' and '.join(who(c.id) for c in p.cast) or p.location.title()}, {'a clash' if p.framing == 'clash' else p.framing + ' shot'}."
     alt += f" {clean(p.action).rstrip('.')}." if clean(p.action) else ""
     alt += f" {'Caption' if p.speaker in (None, 'narrator') else who(p.speaker) + ' says'}: “{clean(p.line)}”" if clean(p.line) else ""
-    return Pic(p, file, a, safe, alt, bool(getattr(p, "peak", False)))
+    return Pic(p, file, a, safe, alt, bool(getattr(p, "peak", False)), faces, words)
+
+
+def portrait(q: Pic, a: float, low: float) -> Pic | None:
+    """The part of a picture with this shape that shows a whole face and no speech, for covers. Its face stays above `low`."""
+    f = a / q.a
+    if f > 1 or not q.faces:
+        return None
+    best, everyone = None, (min(b[0] for b in q.faces), 0, max(b[2] for b in q.faces), 0)
+    for t in (everyone, *q.faces):
+        for i in range(61):
+            x = i / 60 * (1 - f)
+            whole = lambda b: b[0] >= x + f * .06 and b[2] <= x + f * .94
+            clear = lambda b: b[2] <= x or b[0] >= x + f
+            off = abs((t[0] + t[2]) / 2 - x - f / 2) + (t is not everyone) * .5
+            off -= 3 * min([.05] + [max(b[0] - x - f, x - b[2]) for b in q.words])  # away from the bubble and its tail
+            if whole(t) and all(whole(b) or clear(b) for b in q.faces) and all(map(clear, q.words)) and max(b[3] for b in q.faces if whole(b)) < low and (best is None or off < best[0]):
+                best = (off, x)
+    return best and replace(q, a=a, safe=None, view=(best[1], 0, best[1] + f, 1))
 
 
 # ---- page layout ----
@@ -131,7 +158,7 @@ def arrange(pics: list[Pic], shape: tuple) -> tuple[float, list] | None:
     if k < .8:
         return None
     spare = room - sum(hs) * k
-    bad = 5 * (1 - k) + 4 * max(0, spare / room - .04) + .15 * len(shape) * (len(set(shape)) == 1 and len(shape) > 1)
+    bad = 2 * (1 - k) + 2 * max(0, spare / room - .04) + .08 * len(shape) * (len(set(shape)) == 1 and len(shape) > 1)
     y, cells, gap = 0 if top else TOP, [], GY + min(spare / len(rows), 40)
     y += 0 if top else max(0, spare - (gap - GY) * (len(rows) - 1)) / 2
     for i, (r, w, h) in enumerate(zip(rows, ws, hs)):
@@ -145,7 +172,7 @@ def arrange(pics: list[Pic], shape: tuple) -> tuple[float, list] | None:
             cells.append((q, x, y, c, h * k))
             crop = min(c / (h * k), q.a) / max(c / (h * k), q.a)
             words = .056 * min(1, q.a) * max(h * k, c / q.a) * 72 / DPI  # letter size in points
-            bad += ((1 - crop) + (max(0, 8 - words) / 4 if q.p.line else 0)) / len(pics)
+            bad += ((1 - crop) + (max(0, 8 - words) ** 2 / 3 if q.p.line else 0)) / len(pics)
             x += c + GX
         y += h * k + gap
     return bad, cells
@@ -200,6 +227,8 @@ class Artist:
         """The picture filling w x h, with its safe part clear of the slanted edges. None when that is impossible."""
         with Image.open(q.file) as im:
             im = im.convert("RGB")
+        if q.view:
+            im = im.crop(tuple(round(v * n) for v, n in zip(q.view, im.size * 2)))
         k = max(w / im.width, h / im.height)
         s, bw, bh = q.safe or (.5, .4, .5, .4), im.width * k, im.height * k
         x = max(0, min((s[0] + s[2]) / 2 * bw - (left + w - right) / 2, bw - w))
@@ -269,7 +298,7 @@ class Artist:
         shade = Image.linear_gradient("L").resize((FW, FH // 2)).point(lambda v: min(255, int(v * 1.5)))
         page.paste(Image.new("RGB", shade.size, "#0d0914"), (0, FH - FH // 2), shade)
         d = ImageDraw.Draw(page)
-        f, lines = fit(d, title.upper(), "Bangers", 400, W - 260, 800)
+        f, lines = fit(d, title.upper(), "Bangers", 400, W - 260, 560)
         y = FH - BLEED - 190 - len(lines) * f.size
         d.rectangle([SIDE + 20, y - 60, SIDE + 260, y - 40], fill=HOT)
         for i, x in enumerate(lines):
@@ -277,16 +306,17 @@ class Artist:
         return page
 
     def opener(self, c: dict, q: Pic) -> Image.Image:
-        page, h = Image.new("RGB", (FW, FH), INK), round(FW / max(1.05, q.lo))
+        page, h = Image.new("RGB", (FW, FH), INK), round(FW / (q.a if q.view else max(1.05, q.lo)))
         d = ImageDraw.Draw(page)
         im = self.cut(q, FW, h) or self.cut(q, FW, h, force=True)
         page.paste(im, (0, 0))
+        h = min(h, round(FH * .76))
         d.polygon([(0, h - 10), (FW, h - 130 if not q.safe or q.safe[3] < .9 else h - 10), (FW, FH), (0, FH)], fill=INK)
-        d.text((SIDE + 20, h + 130), "CHAPTER", font=font("Anton", 110), fill="white")
-        f, x = fit(d, str(c["n"]), "Bangers", 760, W // 2, 900)
-        d.text((SIDE + 10, h + 240), x[0], font=f, fill=HOT)
+        d.text((SIDE + 20, h + 40), "CHAPTER", font=font("Anton", 110), fill="white")
+        f, x = fit(d, str(c["n"]), "Bangers", min(760, round((FH - h - 330) / .95)), W // 2, 900)
+        d.text((SIDE + 10, h + 170), x[0], font=f, fill=HOT)
         if c["sub"]:
-            f, x = fit(d, c["sub"], "ComicNeue", 110, W - 800, FH - h - 500)
+            f, x = fit(d, c["sub"], "ComicNeue", 110, W - 800, FH - h - 400)
             for i, t in enumerate(x):
                 d.text((FW - SIDE, FH - 330 - (len(x) - 1 - i) * f.size * 1.1), t, font=f, fill="white", anchor="rs")
         return page
@@ -362,8 +392,8 @@ def make(project: Path, bleed: bool = False) -> dict:
     title, chapters = load(project)
     art, sheets = Artist(), []  # sheets: (what draws the page, its text alternative, its chapter)
     pics = [x for c in chapters for x in c["pics"]]
-    narrow = lambda q: not q.safe or q.a * (q.safe[2] - q.safe[0]) * FW / (FW - 2 * EDGE) <= FW / FH
-    best = max(pics, key=lambda q: (narrow(q), not q.p.line, bool(q.p.cast), q.loud, q.p.framing == "medium", -q.p.index))
+    crops = [(portrait(q, FW / FH, .76), q) for q in pics]
+    best, star = max(((c or q, q) for c, q in crops), key=lambda v: (v[0] is not v[1], not v[1].p.line, v[1].p.framing != "wide", -v[1].p.index))
     sheets.append((lambda n: art.cover(title, best), f"Cover: {title}", 0))
     toc = range(0, len(chapters), 26) if len(chapters) > 2 else ()
     at = 1 + len(toc)
@@ -374,7 +404,7 @@ def make(project: Path, bleed: bool = False) -> dict:
         rows = [(c["name"], c["page"] + 1) for c in chapters[k:k + 26]]
         sheets.append((lambda n, rows=rows: art.contents(rows), "Contents. " + "; ".join(f"{a}, page {b}" for a, b in rows), 0))
     for i, c in enumerate(chapters):
-        face = max(c["pics"], key=lambda q: (not q.p.line and q.p.framing != "clash", q is not best, not q.p.line, q.p.framing == "wide", not q.loud))
+        face = max(((portrait(q, 1.05, .9) or portrait(q, FW / FH, .76) or q, q) for q in c["pics"]), key=lambda v: (v[0] is not v[1], v[1] is not star, not v[1].p.line, v[1].p.framing == "wide"))[0]
         sheets.append((lambda n, c=c, q=face: art.opener(c, q), c["name"], i))
         sheets += [(lambda n, x=x: art.grid(x, n), " ".join(f"Panel {k + 1}: {q[0].alt}" for k, q in enumerate(x)), i) for x in c["cells"]]
     out, tmp, old = project / "book", project / "book.part", project / "book.old"
@@ -412,7 +442,7 @@ header,footer{display:flex;align-items:center;gap:12px;padding:10px clamp(12px,3
 button,select{font:inherit;font-weight:700;min-height:44px;padding:0 16px;border:2px solid var(--soft);border-radius:3px;background:var(--night);color:#fff;cursor:pointer}select{max-width:46vw;font-weight:400}button:disabled{opacity:.35;cursor:default}
 .mode{display:flex}.mode button+button{border-left:0;border-radius:0 3px 3px 0}.mode button:first-child{border-radius:3px 0 0 3px}.mode [aria-pressed=true]{background:var(--hot);border-color:var(--hot);color:#1d0900}
 :focus-visible{outline:3px solid #7fa6ff;outline-offset:2px}
-#stage{padding:0 12px 14px}video{display:block;margin:auto;max-width:100%;max-height:68dvh;width:min(100%,1100px);background:#000}
+#stage{padding:0 12px 14px}video{display:block;margin:auto;max-width:100%;max-height:68dvh;background:#000}
 main{flex:1;display:grid;place-items:center;padding:0 8px;overflow:hidden}
 #book{--h:min(calc(100dvh - 140px),calc((100vw - 32px)*.75));position:relative;height:var(--h);width:calc(var(--h)*4/3);perspective:2400px;touch-action:pan-y pinch-zoom;user-select:none;cursor:pointer}
 #book.one{--h:min(calc(100dvh - 132px),calc((100vw - 16px)*1.5));width:calc(var(--h)*2/3)}
