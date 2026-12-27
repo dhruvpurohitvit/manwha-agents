@@ -1,6 +1,6 @@
 """bear: the command line."""
 from __future__ import annotations
-import argparse, dataclasses, hashlib, json, shutil, sys, time
+import argparse, contextlib, dataclasses, hashlib, json, shutil, sys, time
 from pathlib import Path
 import httpx, yaml
 from . import MODELS, ROOT
@@ -58,14 +58,14 @@ def setup(a) -> None:
         c = m["chatterbox"]
         for f in ["tokenizer.json"] + [f"onnx/{k}_{c['dtype']}.onnx{s}" for k in ("speech_encoder", "embed_tokens", "language_model", "conditional_decoder") for s in ("", "_data")]:
             fetch(hf(c["repo"], f), MODELS / "chatterbox" / f)
+    if a.paint and sys.platform == "darwin":
+        sys.exit("painted art is set up for Windows and Linux only")
     paint = a.paint or p.gpu_slots > 0 and not a.light and sys.platform != "darwin"
     if paint:
         c = m["painter"]
         for f in c["files"].values():
             fetch(hf(f["repo"], f["file"]), MODELS / "painter" / Path(f["file"]).name)
-        name = c["engine"].get("win" if sys.platform == "win32" else "linux")
-        if sys.platform == "darwin":
-            sys.exit("painted art is set up for Windows and Linux only")
+        name = c["engine"]["win" if sys.platform == "win32" else "linux"]
         pack = MODELS / "packs" / name
         fetch(f"https://github.com/leejet/stable-diffusion.cpp/releases/download/{c['tag']}/{name}", pack)
         unpack(pack, MODELS / "painter/engine")
@@ -150,11 +150,13 @@ def main() -> int:
     elif a.cmd == "ideas":
         from .scout import ideas
         from .storyboard import Writer
+        from .vram_mutex import VramMutex
         p = probe()
         try:
-            for x in ideas(Writer(p.llm, p.ctx, p.gpu_slots > 0), a.topic):
-                print(f"\n{x['idea']}\n  from: {x['from']}")
-        except (RuntimeError, httpx.HTTPError) as e:
+            with VramMutex(MODELS / "gpu.db").lease("bear", timeout=5) if p.gpu_slots else contextlib.nullcontext():  # never two models on one card
+                for x in ideas(Writer(p.llm, p.ctx, p.gpu_slots > 0), a.topic):
+                    print(f"\n{x['idea']}\n  from: {x['from']}")
+        except (RuntimeError, TimeoutError, httpx.HTTPError) as e:
             sys.exit(f"no ideas: {e}")
         print('\nLike one?  bear make "paste it here" --project new-name')
     elif a.cmd == "setup":

@@ -107,7 +107,7 @@ def picture(p: PanelBlueprint, file: Path, r: dict | None, names: dict) -> Pic:
         safe = (*(max(0, min(x) - .02) for x in zip(*lo)), *(min(1, max(x) + .02) for x in zip(*hi))) if lo else None
     who = lambda i: names.get(i) or i.replace("_", " ").title()
     alt = f"{' and '.join(who(c.id) for c in p.cast) or p.location.title()}, {'a clash' if p.framing == 'clash' else p.framing + ' shot'}."
-    alt += f" {clean(p.action).rstrip('.')}." if clean(p.action) else ""
+    alt += f" At {clean(p.place).rstrip('.')}." if clean(p.place) else ""
     alt += f" {'Caption' if p.speaker in (None, 'narrator') else who(p.speaker) + ' says'}: “{clean(p.line)}”" if clean(p.line) else ""
     return Pic(p, file, a, safe, alt, bool(getattr(p, "peak", False)), faces, words)
 
@@ -408,6 +408,8 @@ def make(project: Path, bleed: bool = False) -> dict:
         sheets.append((lambda n, c=c, q=face: art.opener(c, q), c["name"], i))
         sheets += [(lambda n, x=x: art.grid(x, n), " ".join(f"Panel {k + 1}: {q[0].alt}" for k, q in enumerate(x)), i) for x in c["cells"]]
     out, tmp, old = project / "book", project / "book.part", project / "book.old"
+    if old.exists() and not out.exists():  # the last run stopped between the two renames
+        old.replace(out)
     for d in (tmp, old):
         shutil.rmtree(d, ignore_errors=True)
     for d in ("pages", "video", "print"):
@@ -429,7 +431,11 @@ def make(project: Path, bleed: bool = False) -> dict:
     data = json.dumps(book).replace("<", "\\u003c")
     (tmp / "reader.html").write_text(READER.replace("%BOOK%", data, 1).replace("%TITLE%", html.escape(title), 1), encoding="utf8")
     if out.exists():
-        out.replace(old)
+        try:
+            out.replace(old)
+        except PermissionError:  # Windows keeps files that are open in another program
+            shutil.rmtree(tmp, ignore_errors=True)
+            raise ValueError("the old book is open in another program: close it and try again") from None
     tmp.replace(out)
     shutil.rmtree(old, ignore_errors=True)
     return {"folder": str(out), "pages": len(sheets), "dpi": round(statistics.median(art.dpi)), "dpi_low": round(min(art.dpi)), "bleed": bleed}

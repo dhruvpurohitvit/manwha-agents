@@ -75,11 +75,13 @@ class Swarm:
         old = json.loads(f.read_text(encoding="utf8")) if f.is_file() else {}
         if old and size and list(size) != old["size"]:
             say(f"  this series is {old['size'][0]}x{old['size'][1]}, so the new clips are too")
+        if old.get("art") and backend and backend != old["art"]:
+            say("  this series keeps the look it started with; use a new --project name for another")
         self.w, self.h = old.get("size") or size or (profile.width, profile.height)
         if self.w % 2 or self.h % 2 or min(self.w, self.h) < 160:
             raise ValueError("the size must be even numbers of at least 160, for example 720x1280")
         self.p = profile = dataclasses.replace(profile, fps=old.get("fps", profile.fps))
-        self.clone, backend = old.get("clone", {}) if clone is None else clone, backend or old.get("art") or visual.best(profile.visual, profile.gpu_slots > 0)
+        self.clone, backend = old.get("clone", {}) if clone is None else clone, old.get("art") or backend or visual.best(profile.visual, profile.gpu_slots > 0)
         tmp = f.with_suffix(".tmp")
         tmp.write_text(json.dumps({"size": [self.w, self.h], "fps": self.p.fps, "art": backend, "clone": self.clone}), encoding="utf8")
         tmp.replace(f)
@@ -87,23 +89,23 @@ class Swarm:
         self.lore = Lore(self.b)
         self.gpu = GpuStage(profile.gpu_slots, profile.multiplex, self.b.waiting)
         self.art, self.reg = visual.get(backend, profile.gpu_slots > 0), Registry(voices or ROOT / "voices")
-        if hasattr(self.art, "unload"):
-            self.gpu.unload["art"] = self.art.unload
         self.stop, self.lock = threading.Event(), VramMutex(self.dir / "board.db")
 
     # ---- planning ----
     def request(self, segment: int, text: str, panels: int, seed: int = 1) -> None:
-        s = f"s{segment:04d}"
+        s, panels = f"s{segment:04d}", max(2, panels)
         before = [f"s{segment - 1:04d}/board"] if self.b.con.execute("SELECT 1 FROM tasks WHERE key=?", (f"s{segment - 1:04d}/board",)).fetchone() else []
         self.b.add(SwarmTask(key=f"{s}/lore", kind="lore", segment=segment, payload={"text": text}, needs=before, priority=10),
                    SwarmTask(key=f"{s}/board", kind="board", segment=segment, payload={"panels": panels, "seed": seed}, needs=[f"{s}/lore"], priority=10, gpu=True))
 
     # ---- the agents ----
     def do_lore(self, t):
-        if not self.lore.characters():  # first clip of a new series
-            w = Writer(self.p.llm, self.p.ctx, self.p.gpu_slots > 0)
-            with self.gpu.use("board", self.stop) if self.p.gpu_slots else contextlib.nullcontext():
+        w = Writer(self.p.llm, self.p.ctx, self.p.gpu_slots > 0)
+        with self.gpu.use("board", self.stop) if self.p.gpu_slots else contextlib.nullcontext():
+            if not self.lore.characters():  # first clip of a new series
                 self.lore.ensure_bible(w, t["payload"]["text"])
+            elif w.kind != "template":  # somebody new may walk in later
+                self.lore.join(w, t["segment"], t["payload"]["text"])
         self.lore.bring_back(t["segment"], t["payload"]["text"])
         return self.lore.brief(t["segment"], t["payload"]["text"]), []
 
@@ -265,6 +267,7 @@ class Swarm:
             self.stop.set()
             [x.join() for x in ths]
             self.gpu.close()
+            self.art.close()  # its browser would stay open
         return not self.b.dead()
 
     def manifests(self) -> list[SegmentManifest]:

@@ -71,6 +71,7 @@ def test_files_are_sound_and_text_is_escaped(tmp_path):
     assert opf.find(".//{http://purl.org/dc/elements/1.1/}title").text == EVIL
     pages = [docs[n] for n in names if re.search(r"p\d+\.xhtml", n)]
     assert all(e.get("alt") for x in pages for e in x.iter("{http://www.w3.org/1999/xhtml}img")) and "<b>1</b> & go" in "".join(e.get("alt") for x in pages for e in x.iter("{http://www.w3.org/1999/xhtml}img"))
+    z.close()
     page = (d / "reader.html").read_text(encoding="utf8")
     assert "<img src=x" not in page and page.count("</script>") == 1 and "http" not in page
     data = json.loads(re.search(r"const B=(\{.*?\}),\$=", page)[1])

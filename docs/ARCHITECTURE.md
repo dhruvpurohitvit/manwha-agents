@@ -39,7 +39,7 @@ The story model is a separate program (`llama-server`), so stopping it returns a
 | `TIER_12GB_PLUS` | over 11 GB | 2, in parallel | up to 6 | 1920x1080 |
 
 ## Painted art
-With `bear setup --paint`, the 3D scene becomes the sketch and a small local image model repaints it:
+With a graphics card, the 3D scene becomes the sketch and a small local image model repaints it:
 
 1. three.js poses the characters, sets the camera and light, and saves the figure's outline.
 2. FLUX.2 Klein 4B repaints that picture in 4 steps. The style is in `config/style_presets.yaml`.
