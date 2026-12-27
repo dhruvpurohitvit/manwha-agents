@@ -5,18 +5,16 @@ jobs:
   paint:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    strategy: {fail-fast: false, matrix: {n: [close_m, close_f, menace, medium_f, duo, wide]}}
+    strategy: {fail-fast: false, matrix: {n: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]}}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: npm ci --prefix renderer && uv venv --python 3.12 && uv pip install -r requirements.txt && .venv/bin/python -m swarm setup --paint
       - run: .venv/bin/python trial/run.py ${{ matrix.n }}
-      - if: always()
-        run: find out -mindepth 1 -type d -prune -exec rm -r {} + ; tail -c 1500 models/painter/server.log > out/${{ matrix.n }}.log
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: "${{ matrix.n }}", path: out/}
+        with: {name: "p${{ matrix.n }}", path: out/}
   collect:
     needs: paint
     if: always()
