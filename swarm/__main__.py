@@ -4,7 +4,7 @@ import argparse, contextlib, dataclasses, hashlib, json, shutil, sys, time
 from pathlib import Path
 import httpx, yaml
 from . import MODELS, ROOT
-from .hardware_profiler import probe
+from .hardware_profiler import nvenc, probe
 
 
 def fetch(url: str, to: Path) -> None:
@@ -44,33 +44,45 @@ def unpack(pack: Path, to: Path) -> None:
 
 def setup(a) -> None:
     m, p = yaml.safe_load((ROOT / "config/models.yaml").read_text()), probe()
+    system = {"win32": "win", "darwin": "mac"}.get(sys.platform, "linux")
+    print(f"Graphics card: {p.gpu_name}" + (f", {p.vram_total_gb:.0f} GB, driver {p.driver}" if p.driver else "") + f"\nMemory: {p.ram_gb:.0f} GB   Chosen setup: {p.tier.value}, {p.width}x{p.height} at {p.fps} frames a second")
+    if p.driver:
+        why = nvenc()
+        print("Video encoder: " + (f"processor. The card's own encoder did not start ({why}). A newer NVIDIA driver usually fixes this." if why else "graphics card, tested"))
+    if a.check:
+        return
+    if system not in m["painter"]["engine"]:
+        sys.exit("Bear has no tested painter for this kind of computer yet, so nothing was downloaded.")
+    if not p.gpu_slots:
+        print("\nPLEASE READ: no NVIDIA card with 4 GB or more was found. Bear works without one, but painting ONE panel then takes many minutes,\n"
+              "so a 12-panel part can take hours. The download is about 7.5 GB. Press Ctrl+C now if that is not for you.\n")
+        time.sleep(10)
+    if (free := shutil.disk_usage(ROOT).free / 2**30) < 10 and not (MODELS / "painter/engine").is_dir():
+        sys.exit(f"Bear needs 10 GB of free disk space, this disk has {free:.1f} GB.")
     hf = lambda r, f: f"https://huggingface.co/{r}/resolve/main/{f}"
     q = m[p.llm]
     fetch(hf(q["repo"], q["file"]), MODELS / q["file"])
     for f in m["kokoro"]["files"]:
         fetch(m["kokoro"]["url"] + f, MODELS / "kokoro" / f)
-    tag = m["llama"]["tag"]
-    name = m["llama"]["files"]["win" if sys.platform == "win32" else "mac" if sys.platform == "darwin" else "linux" if p.gpu_slots else "linux-cpu"]
-    pack = MODELS / "packs" / name
-    fetch(f"https://github.com/ggml-org/llama.cpp/releases/download/{tag}/{name}", pack)
-    unpack(pack, MODELS / "llama" / name)
+    for name, f in m["face"].items():
+        fetch(f["url"], MODELS / f"face/{name}.onnx")
+    fetch(hf(m["depth"]["repo"], m["depth"]["file"]), MODELS / "depth" / Path(m["depth"]["file"]).name)
+    name = m["llama"]["files"]["linux-cpu" if system == "linux" and not p.gpu_slots else system]
+    fetch(f"https://github.com/ggml-org/llama.cpp/releases/download/{m['llama']['tag']}/{name}", MODELS / "packs" / name)
+    unpack(MODELS / "packs" / name, MODELS / "llama" / name)
+    c = m["painter"]
+    for f in c["files"].values():
+        fetch(hf(f["repo"], f["file"]), MODELS / "painter" / Path(f["file"]).name)
+    name = c["engine"][system]
+    fetch(f"https://github.com/leejet/stable-diffusion.cpp/releases/download/{c['tag']}/{name}", MODELS / "packs" / name)
+    unpack(MODELS / "packs" / name, MODELS / "painter/engine")
     if a.clone:
         c = m["chatterbox"]
         for f in ["tokenizer.json"] + [f"onnx/{k}_{c['dtype']}.onnx{s}" for k in ("speech_encoder", "embed_tokens", "language_model", "conditional_decoder") for s in ("", "_data")]:
             fetch(hf(c["repo"], f), MODELS / "chatterbox" / f)
-    if a.paint and sys.platform == "darwin":
-        sys.exit("painted art is set up for Windows and Linux only")
-    paint = a.paint or p.gpu_slots > 0 and not a.light and sys.platform != "darwin"
-    if paint:
-        c = m["painter"]
-        for f in c["files"].values():
-            fetch(hf(f["repo"], f["file"]), MODELS / "painter" / Path(f["file"]).name)
-        name = c["engine"]["win" if sys.platform == "win32" else "linux"]
-        pack = MODELS / "packs" / name
-        fetch(f"https://github.com/leejet/stable-diffusion.cpp/releases/download/{c['tag']}/{name}", pack)
-        unpack(pack, MODELS / "painter/engine")
-    if a.depth or paint:
-        fetch(hf(m["depth"]["repo"], m["depth"]["file"]), MODELS / "depth" / Path(m["depth"]["file"]).name)
+    if a.listen:
+        from .listen import get
+        get(p)
 
 
 def make(a) -> int:
@@ -103,10 +115,9 @@ def main() -> int:
     x.add_argument("--no-browser", action="store_true")
     sub.add_parser("doctor", help="show what this computer can do")
     x = sub.add_parser("setup", help="download the free models once")
-    x.add_argument("--clone", action="store_true")
-    x.add_argument("--depth", action="store_true")
-    x.add_argument("--paint", action="store_true", help="painted manhwa art, 5.4 GB; on by default with a graphics card")
-    x.add_argument("--light", action="store_true", help="skip painted art, keep the simple 3D look")
+    x.add_argument("--clone", action="store_true", help="also cloned voices, 0.7 GB")
+    x.add_argument("--listen", action="store_true", help="also speaking instead of typing, 0.5 GB")
+    x.add_argument("--check", action="store_true", help="only look at this computer, download nothing")
     for n, h in (("make", "write, draw, voice and join new clips; run it again to continue the story"), ("resume", "carry on after a stop or a failure")):
         x = sub.add_parser(n, help=h)
         if n == "make":
@@ -137,7 +148,7 @@ def main() -> int:
     a = ap.parse_args(sys.argv[1:] or ["studio"])
     if a.cmd == "doctor":
         p = dataclasses.asdict(probe())
-        print(json.dumps(p | {"ffmpeg": bool(shutil.which("ffmpeg")), "node": bool(shutil.which("node"))}, indent=1, default=str))
+        print(json.dumps(p | {"ffmpeg": bool(shutil.which("ffmpeg")), "nvenc": nvenc() or "works"}, indent=1, default=str))
     elif a.cmd == "studio":
         import threading, uvicorn, webbrowser
         from .api import build

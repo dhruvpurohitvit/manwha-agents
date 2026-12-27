@@ -8,9 +8,8 @@ llama:
 kokoro:        {url: "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/", files: [kokoro-v1.0.int8.onnx, voices-v1.0.bin], mb: 115, licence: Apache-2.0, use: built-in voices}
 chatterbox:    {repo: ResembleAI/chatterbox-turbo-ONNX, dtype: q4, mb: 700, licence: MIT, use: voice cloning (English), optional: true}
 depth:         {repo: onnx-community/depth-anything-v2-small, file: onnx/model_quantized.onnx, mb: 27, licence: Apache-2.0, use: depth for flat images, optional: true}
-painter:       # repaints Bear's own 3D panels as manhwa. 5.4 GB on disk; weights wait in RAM and visit the card one at a time.
-  use: painted art (GPU tiers)
-  optional: true
+painter:       # draws every panel. 5.4 GB on disk; weights wait in RAM and visit the card one at a time.
+  use: painted art
   licence: Apache-2.0
   tag: master-1307-0a45f1e
   engine: {win: sd-master-0a45f1e-bin-win-vulkan-x64.zip, linux: sd-master-0a45f1e-bin-Linux-Ubuntu-24.04-x86_64-vulkan.zip}
@@ -21,3 +20,6 @@ painter:       # repaints Bear's own 3D panels as manhwa. 5.4 GB on disk; weight
 face:   # find faces, and tell if two drawings show the same person; 195 MB, processor only
   face_detect: {url: "https://huggingface.co/deepghs/anime_face_detection/resolve/main/face_detect_v1.4_s/model.onnx", licence: MIT}
   likeness:    {url: "https://huggingface.co/deepghs/ccip_onnx/resolve/main/ccip-caformer-24-randaug-pruned/model_feat.onnx", licence: OpenRAIL}
+listen:   # speaking instead of typing: English, on the processor
+  small: {repo: Systran/faster-whisper-small.en, mb: 486, licence: MIT, files: [config.json, tokenizer.json, vocabulary.txt, model.bin]}
+  large: {repo: Systran/faster-distil-whisper-large-v3, mb: 1517, licence: MIT, files: [config.json, preprocessor_config.json, tokenizer.json, vocabulary.json, model.bin]}

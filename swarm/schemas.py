@@ -21,9 +21,13 @@ class Strict(BaseModel):
 
 class Tier(str, Enum):
     CPU = "TIER_CPU"
-    LOW = "TIER_4_6GB"
-    OPT = "TIER_8GB_OPT"
+    LOW = "TIER_6GB"
+    OPT = "TIER_8GB"
     HIGH = "TIER_12GB_PLUS"
+
+    @classmethod
+    def _missing_(cls, old):  # names used by an older version
+        return {"TIER_4_6GB": cls.LOW, "TIER_8GB_OPT": cls.OPT}.get(old)
 
 
 class CharacterSheet(Strict):
