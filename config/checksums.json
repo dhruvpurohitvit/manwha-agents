@@ -17,9 +17,7 @@
  "packs/llama-b13723-bin-win-vulkan-x64.zip": "739307e99597efa807d3690d4a3ead65d5a2239006b55f6073b507b4a58776a0",
  "packs/sd-master-0a45f1e-bin-Linux-Ubuntu-24.04-x86_64-vulkan.zip": "1ad5020b26750e9002e33926f6bcf2f9b94e9c5c3c0e83c04da697ddec0c31e8",
  "packs/sd-master-0a45f1e-bin-win-vulkan-x64.zip": "c5243240d92027d2b59e835e8e863d83bfad5494b2ba551707189767ef56b8f8",
- "painter/Qwen3-4B-Q4_K_M.gguf": "f6f851777709861056efcdad3af01da38b31223a3ba26e61a4f8bf3a2195813a",
  "painter/diffusion_pytorch_model.safetensors": "ca70d2202afe6415bdbcb8793ba8cd99fd159cfe6192381504d6c4d3036e0f04",
- "painter/flux-2-klein-4b-Q4_K_M.gguf": "0b25d143c8469b342bc5af3bce92b783bf6b0636d285f7b2f75e38af63af9a15",
  "face/face_detect.onnx": "403b5bc93b6ff789b7d183418df4a1364049bac00c24acd927604a7ff6891483",
  "face/likeness.onnx": "4ea118d16496274f4f6e08d3afc768cc592389e8f7f32f8732ce2215c228ac5f",
  "listen/faster-whisper-small.en/config.json": "666a9605530ac1f61fa8177f3702b4dacec9966749e42610839fcc32661d5fae",
@@ -32,5 +30,7 @@
  "listen/faster-distil-whisper-large-v3/vocabulary.json": "c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1",
  "listen/faster-distil-whisper-large-v3/model.bin": "b79368e19b6623813609431a6e5ee309a71506701ebc49fd7820e692dec7c5f5",
  "matte/birefnet_lite.onnx": "1e0da42f0fde010e32e938bad388457ecefe35806fde9d923421997861ae9391",
- "fill/inpainting_lama_2025jan.onnx": "7df918ac3921d3daf0aae1d219776cf0dc4e4935f035af81841b40adcf74fdf2"
+ "fill/inpainting_lama_2025jan.onnx": "7df918ac3921d3daf0aae1d219776cf0dc4e4935f035af81841b40adcf74fdf2",
+ "painter/flux-2-klein-4b-Q3_K_S.gguf": "6d724aeb8da9094c50153e1db2702036eddc5ae6e5cec610b37534676deaa385",
+ "painter/Qwen3-4B-UD-IQ3_XXS.gguf": "f288d0748fca57526304df6e4648b126f7e900ef48b4adbea4ac553063593306"
 }

@@ -234,12 +234,10 @@ def test_people_and_places_follow_the_users_words():
 
 
 def test_a_clip_opens_with_the_users_sentence_and_uses_the_rest(lore):
-    off, on = plan(["The road", "The kitchen"] * 2), plan(["The road", "The kitchen"] * 2)
-    on["beats"]["cliff"]["event"] = "Ravi sells the tractor to Bose."
-    f = Fake(off, on, scene(12, "Asha", "Mr. Bose"))
+    f = Fake(plan(["The road", "The kitchen"] * 2), scene(12, "Asha", "Mr. Bose"))
     got, _, st = write_segment(f, lore.brief(1, "Asha waters a plant. Ravi sells the tractor."), 12, 1)
-    assert st["beats"][0] == "Asha waters a plant." and "tractor" in st["beats"][-1] and not f.out
-    assert "Ravi already took it." in f.asked[2] and {c.id for p in got for c in p.cast} == {"asha", "bose"}  # names in the form, ids in the panels
+    assert st["beats"][0] == "Asha waters a plant." and st["beats"][2] == "Ravi sells the tractor." and not f.out
+    assert "Ravi already took it." in f.asked[1] and {c.id for p in got for c in p.cast} == {"asha", "bose"}  # names in the form, ids in the panels
 
 
 def test_nearly_the_same_line_counts_as_the_same():
@@ -435,3 +433,21 @@ def test_nothing_the_user_wrote_is_cut_off(tmp_path):
     with pytest.raises(ValueError, match="letters"):
         s.plan("page", "Chapter 1: " + long * 2)
     assert s.plan("arc", "Chapter 1: He runs. Chapter 2: He falls.")["last"] == 3 + 32
+
+
+def test_the_users_events_and_looks_are_kept_by_code(tmp_path):
+    from swarm.blackboard import Blackboard
+    from swarm.lore import Lore
+    from swarm.schemas import Fact
+    from swarm.storyboard import events, own_looks, read_plan
+    ch = read_plan(PLAN)[1]
+    assert events(ch[0]) == ["Kai wakes in the forest with blood on his hands. His sister Mina is missing."] and events(ch[1]) == ["Mina's phone rings inside the police station.", "Kai breaks in."]
+    assert events("I want something with drama. You go creative.") == [] and own_looks("Kai", PLAN) == {"hair": "white", "age": 19} and own_looks("Mina", PLAN) == {}
+    assert own_looks("Ana", "Ana is brave. She has long, dark green hair. Bo is 40.") == {"hair": "dark green"}
+    x = Lore(Blackboard(tmp_path / "b.db"))
+    x.save_bible({"title": "T", "characters": [dict(id="mina", name="Mina", role="ally", voice="soft_female")]})
+    x.add_fact(Fact(subject="mina", predicate="status", object="missing", since=2))
+    x.bring_back(3, "Kai asks where Mina is. Mina's phone rings.")
+    assert x.absent(3) == {"mina"}
+    x.bring_back(3, "Kai learns that Mina is the wolf.")
+    assert not x.absent(3)

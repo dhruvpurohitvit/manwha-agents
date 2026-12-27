@@ -12,7 +12,7 @@ Type an idea, from one line to a full chapter plan. Bear writes, draws, voices a
 irm https://raw.githubusercontent.com/dhruvpurohitvit/manwha-agents/main/install.ps1 | iex
 bear
 ```
-No administrator rights are needed. Everything goes into `%LOCALAPPDATA%\Bear`: Python, FFmpeg, and the free models that suit your graphics card (about 6 GB, once).
+No administrator rights are needed. Everything goes into `%LOCALAPPDATA%\Bear`: Python, FFmpeg, and the free models that suit your graphics card (about 5 GB, once).
 
 **Linux or macOS** (needs FFmpeg):
 ```bash

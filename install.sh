@@ -19,7 +19,7 @@ echo "Preparing Python and its parts"
 uv sync -q --project "$app" --locked --no-dev --no-install-project --managed-python --python 3.12  # some Macs ship a Python that cannot load the memory search
 printf '#!/usr/bin/env bash\ncd "%s" && exec .venv/bin/python -m swarm "$@"\n' "$app" > "$HOME/.local/bin/bear"; chmod +x "$HOME/.local/bin/bear"
 if [[ -n "${BEAR_NO_MODELS:-}" ]]; then "$HOME/.local/bin/bear" setup --check
-else echo "Looking at this computer, then downloading what it needs (about 6 GB, once; a stopped download carries on)"; "$HOME/.local/bin/bear" setup; fi
+else echo "Looking at this computer, then downloading what it needs (about 5 GB, once; a stopped download carries on)"; "$HOME/.local/bin/bear" setup; fi
 echo; echo "Ready. Next time type:  bear"
 case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) echo "(first add $HOME/.local/bin to your PATH)";; esac
 [[ -n "${BEAR_NO_OPEN:-}" ]] || exec "$HOME/.local/bin/bear" </dev/null

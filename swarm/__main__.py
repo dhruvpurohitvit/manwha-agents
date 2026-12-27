@@ -97,10 +97,10 @@ def setup(a) -> None:
     todo = [x for x in files if not x[1].is_file()]
     if todo and not p.gpu_slots:
         print("\nPLEASE READ: Bear found no NVIDIA card with 4 GB or more. It still works, but painting ONE panel then takes many minutes,\n"
-              "so a one-minute clip can take hours. The download is about 6 GB. Press Ctrl+C now if that is not for you.\n", flush=True)
+              "so a one-minute clip can take hours. The download is about 5 GB. Press Ctrl+C now if that is not for you.\n", flush=True)
         time.sleep(10)
-    if len(todo) > 5 and (free := shutil.disk_usage(HOME).free / 2**30) < 10:
-        sys.exit(f"Bear needs 10 GB of free disk space, and this disk has {free:.1f} GB.")
+    if len(todo) > 5 and (free := shutil.disk_usage(HOME).free / 2**30) < 7:
+        sys.exit(f"Bear needs 7 GB of free disk space, and this disk has {free:.1f} GB.")
     for url, to in files:
         fetch(url, to)
         if to.parent.name == "packs":

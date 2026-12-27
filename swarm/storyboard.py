@@ -1,6 +1,6 @@
 """Turns a story request into strict panel blueprints. The model may only fill in a form; code does the rest."""
 from __future__ import annotations
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 import atexit, json, os, random, re, socket, subprocess, threading, time
 from pathlib import Path
 from typing import get_args
@@ -65,9 +65,9 @@ def structure(n: int, segment: int, owes: bool) -> list[str]:
     return [p for p in ORDERS[segment % len(ORDERS)].split() if p in first[:size]]
 
 
-def beats_schema(parts: list[str], owes: bool = False, names: Sequence[str] = (), secret: str = "", asks: str = "", given: bool = True) -> dict:
+def beats_schema(parts: list[str], owes: bool = False, names: Sequence[str] = (), secret: str = "", asks: str = "", given: Collection[str] = ("hook",)) -> dict:
     event = _text(40, 150) | ({"starts": names} if names else {})  # an event starts with the person who acts
-    beat = lambda p: _obj(**({} if p == "hook" and given else {"event": event}), place=_text(6, 70), mood={"enum": ["night", "dusk", "day"]})
+    beat = lambda p: _obj(**({} if p in given else {"event": event}), place=_text(6, 70), mood={"enum": ["night", "dusk", "day"]})
     return _obj(**({"answer": _text(15, 110)} if owes else {}), **({"truth": _text(30, 150) | {"starts": [secret]}} if secret else {}), beats=_obj(**{p: beat(p) for p in parts}), question=_text(15, 100) | ({"starts": [asks]} if asks else {}), summary=_text(40, 300))
 
 
@@ -153,6 +153,35 @@ def is_scene(text: str) -> bool:
     return len(text) <= 300 and len(re.findall(r"[.!?](\s|$)", text)) <= 3 and not re.search(r"\b(i want|i'd like|i would like|we want|story|stories|premise|chapter|genre|characters?|make (it|me|a|an)|create|write|should|creative)\b", text, re.I)
 
 
+def events(text: str) -> list[str]:
+    """The things that happen in the user's own words, in order. Wishes and descriptions are left out; a state joins the event before it."""
+    out: list[str] = []
+    for x in re.split(r"(?<=[.!?])\s+|\n+", re.sub(r",? as in (chapter|episode|part) \w+", "", text, flags=re.I)):
+        if len(x.split()) < 3 or not is_scene(x) or re.search(r"\bis \d|\byears? old\b|\b(has|with) [\w ,-]*\b(hair|eyes)\b|\blooks like\b", x):
+            continue
+        if out and re.match(r"(\S+ ){0,4}(is|are|was|were) ", x) and not re.search(r"\b(is|are|was|were) (?!missing)\w+ing\b", x):
+            out[-1] += " " + x.strip()
+        else:
+            out.append(x.strip())
+    return out
+
+
+def own_looks(who: str, text: str) -> dict:
+    """Hair colour and age exactly as the user wrote them for this person."""
+    lines, said = re.split(r"(?<=[.!?])\s+|\n+", text), ""
+    for i, x in enumerate(lines):
+        if who and re.search(rf"\b{re.escape(who)}\b", x, re.I):
+            said += " " + x + (" " + lines[i + 1] if i + 1 < len(lines) and re.match(r"(He|She|They|His|Her)\b", lines[i + 1]) else "")
+    out: dict = {}
+    if m := re.search(r"((?:[a-z-]+,? ){1,4})hair\b", said, re.I):
+        skip = {"with", "has", "have", "a", "an", "and", "his", "her", "their", "the", "of", "in", "very", "short", "long", "messy", "curly", "wavy", "straight", "braided", "cropped", "spiky"}
+        if c := " ".join(w for w in re.findall(r"[a-z-]+", re.split(r",|\b(?:with|has|have|had)\b", m[1].lower())[-1]) if w not in skip):
+            out["hair"] = c
+    if m := re.search(r"\b(\d{1,2})[ -]years?[ -]old|(?:\bis |\bage[ds]? |, )(\d{1,2})(?=[,.;]|$| and\b)", said):
+        out["age"] = int(m[1] or m[2])
+    return out
+
+
 def names_in(text: str) -> list[str]:
     """Capitalised words that can be names, the likeliest first: a sentence also starts with a capital."""
     found = [(m[0], bool(re.search(r"[\w,;)'’\"] $", text[:m.start()]))) for m in re.finditer(r"\b[A-Z][^\W\d_]+(?: [A-Z][^\W\d_]+)*", text)]
@@ -219,6 +248,8 @@ def invent(w: Writer, premise: str) -> dict:
         out = w.ask(text, form, 7 + retry, 300 + 340 * len(known))
         if not any(a[k] == b[k] and a["top_colour"] == b["top_colour"] for i, a in enumerate(out["cast"]) for b in out["cast"][:i] for k in ("top",)) and len({(c["build"], c["hair"], c["cut"]) for c in out["cast"]}) == len(known):
             break  # two people who look the same would be drawn the same
+    for c, p in zip(out["cast"], known, strict=False):
+        c |= own_looks(p["name"] or p["who"], premise)
     return out
 
 
@@ -508,10 +539,14 @@ def plot(w: Writer, brief: dict, n: int, seed: int) -> dict:
     said = "" if brief["request"].strip() == CARRY_ON else brief["request"].strip()
     if prev and brief["threads"]:  # mostly what the last cliffhanger asked; every third clip the oldest question
         owed = prev["question"] if k % 3 and prev.get("question") in brief["threads"] else brief["threads"][0]
-    scene = bool(said) and is_scene(said)  # its first sentence is then the first picture, word for word
+    lines = events(said)  # what the user wrote happens, in their words: code puts it into the beats, the model writes around it
     notes = brief["series"].get("notes", "")
     notes = f"\nTHE AUTHOR'S PLAN for the whole series, always true: {notes}\n" if notes and notes != said else ""
     parts = structure(n, k, bool(owed))
+    fixed: dict = {}
+    for i, x in enumerate(lines):
+        fixed.setdefault(parts[i * len(parts) // len(lines)], []).append(x)
+    scene, given = bool(lines), {p: " ".join(x) for p, x in fixed.items()}
     owed = owed if "payoff" in parts else ""
     turn = k + len(brief["series"]["title"])
     # One wrong belief about one person, chosen by code: the reversal must have something to overturn.
@@ -525,18 +560,18 @@ def plot(w: Writer, brief: dict, n: int, seed: int) -> dict:
         want["hook"] = "the next second. " + (PARTS[("obstacle", "stakes", "gap", "payoff")[k % 4]] if n < 6 else "Somebody has already started to do something about it.")
     ask = (f"{tell(brief)}\n" + notes + (f"\nOLD QUESTION: {owed}" if owed else "") + (f"\nTHIS CLIP: {said}\n\nPlan THIS CLIP. " + ("All of it really happens" if scene else "It is what the author asks for: use its people, places and events, in its order, and invent only what it leaves open. The hook starts in the middle of the action") + (", right after JUST HAPPENED. " if prev else ". ") if said else "\n\nPlan the next part of the story. It starts one second after JUST HAPPENED. ") +
            ("answer: the true answer to OLD QUESTION, as a plain fact. " if owed else "") + (f"{wrong}, and is wrong. truth: what {first[secret]} secretly did that made {this} happen, and why. It proves {hero} wrong.\n" if twist else "\n") +
-           "Each beat is one event that a camera can film, in one sentence without speech: a person does something new to another person, with an object. It follows from the beat before.\n" + "\n".join(f"{x}: {want[x]}" for x in parts) +
+           "Each beat is one event that a camera can film, in one sentence without speech: a person does something new to another person, with an object. It follows from the beat before.\n" + "\n".join(f"{x}: {'already written: ' + given[x] if x in given else want[x]}" for x in parts) +
            f"\nplace: the room, building or outdoor spot, with two things that can be seen there; {'hook is where THIS CLIP says; ' if scene else ''}{'one place, and only ' + ' and '.join(here) + ' are there' if n < 6 else 'two or three places in all'}. " + ("" if fights(brief) else "Nobody hits anyone: the tension is in secrets, embarrassment and choices. ") +
            "question: what the viewer must know after the last beat, about one named person or object. summary: two sentences for the next writer: plain facts, names, objects.")
     stems, tries = lambda t: {x[:5] for x in words(t)}, []
     for retry in range(2):  # one repair pass, then the better plan
-        head = w.ask(ask, beats_schema(parts, bool(owed), here or list(first.values()), first[secret] if twist else "", asks, scene), seed + 50 * retry, 140 * len(parts) + 400, .6)
-        if scene:
-            head["beats"]["hook"]["event"] = re.split(r"(?<=[.!?])\s", said)[0]
+        head = w.ask(ask, beats_schema(parts, bool(owed), here or list(first.values()), first[secret] if twist else "", asks, given), seed + 50 * retry, 140 * len(parts) + 400, .6)
+        for x, words_of_user in given.items():
+            head["beats"][x]["event"] = words_of_user
         beats = [head["beats"][x] for x in parts]
         told, rest = [words(b["event"]) for b in beats], stems(said.replace(beats[0]["event"], ""))
         bad = [any(len(a & b) >= max(2, .6 * min(len(a), len(b))) for i, a in enumerate(told) for b in told[:i]),  # an event twice
-               2 * (len(rest & stems(" ".join(b["event"] for b in beats[scene:]))) < (.35 if scene else .2) * len(rest)),  # the user wrote more than one sentence, and the rest is not there
+               2 * (not scene and len(rest & stems(" ".join(b["event"] for b in beats))) < .2 * len(rest)),  # the user's wishes are not there
                any(alike(head["question"], q) for q in brief["threads"]) or alike(head.get("answer", ""), owed or "-")]
         tries.append((sum(bad), retry, head))
         if not any(bad):
@@ -548,7 +583,7 @@ def plot(w: Writer, brief: dict, n: int, seed: int) -> dict:
     if prev and not said:
         beats[0]["mood"] = prev["mood"]
     same_place(beats, prev.get("place", ""))
-    return dict(here=here, head=head, parts=parts, beats=beats, owed=owed, said=said if scene else beats[0]["event"] if said else "", first=first, wrong=wrong if twist else "", shown=with_names(beats[0]["event"], brief, first))
+    return dict(here=here, head=head, parts=parts, beats=beats, owed=owed, said=" ".join(lines) if scene else beats[0]["event"] if said else "", first=first, wrong=wrong if twist else "", shown=with_names(re.split(r"(?<=[.!?])\s", beats[0]["event"])[0], brief, first))
 
 
 def fights(brief: dict) -> bool:
@@ -706,6 +741,9 @@ def with_names(sentence: str, brief: dict, first: dict) -> str:
 
 
 def write_segment(w: Writer, brief: dict, n: int, seed: int, note=lambda s: None) -> tuple[list[PanelBlueprint], StoryStateHandoff, dict]:
+    lost = [c for c in brief["cast"] if shown(c.split(": ", 1)[-1].split(",")[0].split()[0], "missing", brief["request"])]
+    if lost and len(brief["cast"]) - len(lost) > 1:  # "his sister is missing": then she is not standing beside him
+        brief = brief | {"cast": [c for c in brief["cast"] if c not in lost], "absent": brief["absent"] + [c.split(": ", 1)[-1].split(",")[0] + " is missing" for c in lost]}
     allowed = {c.split(":")[0] for c in brief["cast"]}
     if not allowed:
         raise ValueError("everyone in this story is dead or missing: write that someone returns")

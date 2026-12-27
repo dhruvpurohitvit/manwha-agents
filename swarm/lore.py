@@ -188,7 +188,10 @@ class Lore:
     def bring_back(self, segment: int, request: str) -> None:
         """The author may write that a dead or missing person returns."""
         for i in self.absent(segment):
-            if re.search(rf"\b{self.characters()[i].name.split()[0]}\b\W+(?:\w+\W+){{0,2}}?(returns?|comes? back|is alive|survived|is found|wakes up)\b", request, re.I):
+            n = re.escape(self.characters()[i].name.split()[0])
+            lost = any(f.subject == i and f.predicate == "status" and f.object == "missing" for f in self.facts(segment))
+            seen = lost and re.search(rf"\b{n} (?!(is|was|are) (still |now )?(missing|gone|taken|lost|dead|away)\b)(is|was|has|[a-z]+s)\b", request)  # "Mina is the wolf", "Mina opens the door"
+            if seen or re.search(rf"\b{self.characters()[i].name.split()[0]}\b\W+(?:\w+\W+){{0,2}}?(returns?|comes? back|is alive|survived|is found|wakes up)\b", request, re.I):
                 self.con.execute("UPDATE facts SET until=? WHERE subject=? AND predicate='status' AND until IS NULL", (segment - 1, i))
 
     def characters(self) -> dict[str, CharacterSheet]:
