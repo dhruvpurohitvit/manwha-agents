@@ -167,7 +167,7 @@ HOW = ("job: their work, or their family tie to a named person. protagonist: the
 def invent(w: Writer, premise: str) -> dict:
     """A cast and an opening situation from one sentence."""
     known = people(w, premise)
-    more, letters = 3 - len(known), random.Random(premise).sample("ABCDEFGHIJKLMNOPRSTVWYZ", 23)  # left alone, a small model gives every hero the same few names
+    more, letters = 3 - len(known), random.Random(premise).sample("ABCDEFGHIJKLMOPRSTVWYZ", 22)  # left alone, a small model gives every hero the same few names; without N, or it calls people No and None
     text = (f"IDEA: {premise[:600]}\n\nCreate the series for this idea. PEOPLE, in this order:\n" + "\n".join(f"{i + 1}. {(p['name'] + ', ') if p['name'] else ''}{p['who']}" for i, p in enumerate(known)) +
             (f"\nThen invent {more} more that this idea needs, all of them alive." if more > 0 else "") +
             f"\n\n{HOW}What they want must clash. questions: the two things a reader of IDEA wants to know first, each about a person or object in the IDEA. world: the place and time of the IDEA and how it looks, in a few words. today: yes only if it happens on Earth in the present day.")
