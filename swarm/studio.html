@@ -52,7 +52,7 @@ video{display:block;width:100%;max-height:70vh;background:#000;border:3px solid 
 <div class="row"><div><label for="shape">Shape</label><select id="shape"><option value="0">Wide 16:9</option><option value="1">Phone 9:16</option></select></div><div><label for="voice">Voices</label><select id="voice"></select></div></div>
 <div class="act"><button class="go" id="go">Make it</button><button type="button" id="stop">Pause</button><button type="button" id="resume" hidden>Resume</button></div></form>
 <p id="msg" role="status" hidden></p></section>
-<section class="stage"><div role="tablist" aria-label="Studio"><button role="tab" id="t0" aria-controls="p0">Watch</button><button role="tab" id="t1" aria-controls="p1">Read</button><button role="tab" id="t2" aria-controls="p2">Memory</button><button role="tab" id="t3" aria-controls="p3">Voices</button></div>
+<section class="stage"><div role="tablist" aria-label="Studio"><button role="tab" id="t0" aria-controls="p0">Watch</button><button role="tab" id="t1" aria-controls="p1">Read</button><button role="tab" id="t2" aria-controls="p2">Memory</button><button role="tab" id="t3" aria-controls="p3">Voices</button><button role="tab" id="t4" aria-controls="p4">Book</button></div>
 <div role="tabpanel" id="p0" aria-labelledby="t0"><div id="blank"></div><div id="watch" hidden><video id="v" controls playsinline></video><div class="parts" id="parts"></div></div></div>
 <div role="tabpanel" id="p1" aria-labelledby="t1" hidden><div id="strip"></div></div>
 <div role="tabpanel" id="p2" aria-labelledby="t2" hidden><div id="mem"></div></div>
@@ -62,7 +62,10 @@ video{display:block;width:100%;max-height:70vh;background:#000;border:3px solid 
 <div id="meter" hidden><i></i></div><audio id="take" controls hidden></audio>
 <form id="vf"><div class="row"><div><label for="vid">Short name</label><input id="vid" pattern="[a-z][a-z0-9_]{0,23}" title="Small letters, numbers and _ only" required placeholder="me" autocomplete="off"></div><div><label for="who">Whose voice is it?</label><input id="who" required autocomplete="name"></div></div>
 <label class="check"><input id="ok" type="checkbox" required><span>This is my voice, or this person gave me permission to clone it.</span></label><div class="act"><button id="keep" disabled>Save voice</button></div></form><p class="note" id="vmsg" role="status" style="margin-top:10px"></p></div>
-<div><h2>Saved voices</h2><ul class="plain voices" id="saved"></ul></div></div></div></section>
+<div><h2>Saved voices</h2><ul class="plain voices" id="saved"></ul></div></div></div>
+<div role="tabpanel" id="p4" aria-labelledby="t4" hidden><h2>Make it a book</h2><p class="note">All finished parts as a 6 by 9 inch book: a PDF for printing, an e-book, and a reader where each chapter can also play its video.</p>
+<label class="check"><input id="bleed" type="checkbox"><span>Add 0.125 inch bleed to the PDF, for a printer that cuts the pages</span></label>
+<div class="act"><button type="button" id="bind">Make the book</button></div><p class="note" id="bmsg" role="status" style="margin-top:10px"></p><p id="bout" hidden><a id="bread" target="_blank">Open the reader</a> · <a id="bpdf" download>Print PDF</a> · <a id="bepub" download>E-book (EPUB)</a></p></div></section>
 </main>
 <script>
 const $=i=>document.getElementById(i),el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
@@ -72,8 +75,8 @@ const send=(u,b,method='POST')=>fetch(u,{method,headers:{'x-bear':'1',...(b inst
 const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 let own='';const say=(t,bad)=>{$('msg').hidden=!t;$('msg').className=bad?'bad':'';if($('msg').textContent!==t)$('msg').textContent=t},oops=x=>{own=x.message;say(own,1)};
 /* tabs, with arrow keys */
-const tabs=[0,1,2,3].map(i=>$('t'+i)),show=(n,f)=>tabs.forEach((t,i)=>{t.setAttribute('aria-selected',i===n);t.tabIndex=i===n?0:-1;$('p'+i).hidden=i!==n;if(i===n&&f)t.focus();if(n)$('v').pause()});
-tabs.forEach((t,i)=>{t.onclick=()=>show(i);t.onkeydown=e=>{const d={ArrowRight:1,ArrowLeft:-1}[e.key];if(d)show((i+d+4)%4,1)}});show(0);
+const tabs=[0,1,2,3,4].map(i=>$('t'+i)),show=(n,f)=>tabs.forEach((t,i)=>{t.setAttribute('aria-selected',i===n);t.tabIndex=i===n?0:-1;$('p'+i).hidden=i!==n;if(i===n&&f)t.focus();if(n)$('v').pause()});
+tabs.forEach((t,i)=>{t.onclick=()=>show(i);t.onkeydown=e=>{const d={ArrowRight:1,ArrowLeft:-1}[e.key];if(d)show((i+d+5)%5,1)}});show(0);
 /* what each worker says it is doing */
 const DO={Lorekeeper:d=>'Recalling part '+d.part,Showrunner:d=>'Writing part '+d.part,'Visual forager':d=>'Drawing panel '+d.panel,Voice:d=>'Speaking panel '+d.panel,Animator:d=>'Moving panel '+d.panel,Critic:d=>'Checking panel '+d.panel,Assembler:d=>'Joining part '+d.part};
 const SHORT={'Visual forager':'Artist'};
@@ -96,6 +99,7 @@ const vk=P+s.voices+s.voice;if(vk!==voiceSeen){voiceSeen=vk;$('voice').replaceCh
 $('saved').replaceChildren(...(s.voices.length?s.voices.map(v=>{const l=el('li',v),b=el('button','Delete');b.type='button';b.setAttribute('aria-label','Delete voice '+v);b.onclick=()=>{if(b.dataset.sure){send('/api/voices/'+v,null,'DELETE').then(()=>{$('vmsg').textContent=v+' was deleted.';tick()}).catch(x=>$('vmsg').textContent=x.message)}else{b.dataset.sure=1;b.textContent='Delete for good?'}};l.append(b);return l}):[el('li','None yet. The built-in cast needs no recording.')]))}
 if(own)say(own,1);else if(s.error)say(s.error,1);else if(other)say('Bear is busy with another series. This one can start when it is finished or paused.');else if(work)say(paused?'Pausing once the current steps finish. This can take a minute.':s.roles[1].doing.length&&s.roles[2].total===s.roles[2].done?'Writing the story. Drawing starts when it is finished.':`${s.left} step${s.left>1?'s':''} left.`);
 else if(!fresh&&s.failed.length)say(`${s.failed.length} step${s.failed.length>1?'s':''} failed: ${s.failed[0].why[0]||s.failed[0].key}. Finished work is safe. Press Resume to try again.`,1);else if(!fresh&&s.left)say(`Paused with ${s.left} steps left. Finished work is safe.`);else say('');
+$('bind').disabled=!had||binding;$('bout').hidden=!s.book||fresh;for(const[i,f]of[['bread','reader.html'],['bpdf','book.pdf'],['bepub','book.epub']]){$(i).href=`/book/${P}/${f}`;if(i!=='bread')$(i).download=P+f.slice(4)}
 $('watch').hidden=!had;$('blank').hidden=had;if(!had)blank();
 const k=P+s.episode+'|'+s.clips.map(c=>c.id);if(k!==seen){seen=k;const v=$('v'),whole=s.episode&&(!work||s.clips.length===0);
 if(had&&(v.paused||v.ended||!v.src)){v.dataset.whole=whole?'1':'0';v.preload='metadata';v.src=whole?`/media/${P}/episode.mp4?${s.episode}`:`/media/${P}/${s.clips.at(-1).id}-clip.mp4`}
@@ -108,10 +112,11 @@ const l=(a,f)=>{const u=el('ul',null,'plain');u.append(...a.map(f));return u};m.
 async function tick(){let s;try{const r=await fetch('/api/status?name='+encodeURIComponent(fresh?'new-series':P));if(!r.ok)throw 0;s=await r.json()}catch{if(S)$('bear').setAttribute('class','idle');return say('Bear is not running. Start it again from the terminal.',1)}
 if(fresh)Object.assign(s,{clips:[],left:0,failed:[],cast:[],facts:[],threads:[],size:null,episode:0,roles:s.roles.map(r=>({...r,done:0,total:0,doing:[]}))});draw(s)}
 const est=()=>{const n=$('clips').value*$('panels').value;$('est').textContent=n?`${n} panels, about ${n*2.5<90?Math.round(n*2.5/5)*5+' seconds':Math.round(n*2.5/60)+' minutes'} of video.`:''};$('clips').oninput=$('panels').oninput=est;est();
-$('series').onchange=e=>{own='';fresh=e.target.value===NEW;if(!fresh){P=e.target.value;keep('bear',P)}seen='';$('v').removeAttribute('src');$('v').load();$('blank').dataset.k='';show(0);tick().then(()=>fresh&&$('title').focus())};
+$('series').onchange=e=>{own='';fresh=e.target.value===NEW;if(!fresh){P=e.target.value;keep('bear',P)}seen='';$('v').removeAttribute('src');$('v').load();$('blank').dataset.k='';$('bmsg').textContent='';show(0);tick().then(()=>fresh&&$('title').focus())};
 $('f').onsubmit=e=>{e.preventDefault();own='';let id=P,title='';if(fresh){title=$('title').value.trim();id=title.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40);if(!id)id='series-'+(S.series.length+1);if(S.series.some(x=>x.id===id))return oops(Error('A series with this title already exists. Choose another title.'))}
 send(`/api/${id}/make`,{story:$('story').value,title,clips:+$('clips').value,panels:+$('panels').value,vertical:$('shape').value==='1',voice:$('voice').value}).then(()=>{fresh=false;P=id;keep('bear',P);$('story').value='';$('blank').dataset.k='';return tick()}).catch(oops)};
 $('stop').onclick=()=>{paused=true;send('/api/stop').then(tick).catch(oops)};$('resume').onclick=()=>{own='';send(`/api/${P}/resume`).then(tick).catch(oops)};
+let binding=false;$('bind').onclick=()=>{binding=true;$('bind').disabled=true;$('bmsg').textContent='Drawing the pages';fetch(`/api/${P}/book?bleed=${$('bleed').checked}`,{method:'POST',headers:{'x-bear':'1'}}).then(async r=>{const d=await r.json();$('bmsg').textContent=r.ok?`${d.pages} pages. Print sharpness: usually ${d.dpi} dpi, lowest ${d.dpi_low}. Printers like 300.`:d.detail},()=>{$('bmsg').textContent='The book could not be made.'}).finally(()=>{binding=false;tick()})};
 /* voice lab: record or open any sound file, turn it into a plain 24 kHz WAV here */
 const vsay=t=>$('vmsg').textContent=t;let mic=null,timer;
 async function useSound(blob){let a;try{a=await new OfflineAudioContext(1,1,24000).decodeAudioData(await blob.arrayBuffer())}catch{return vsay('This file could not be read as sound.')}

@@ -117,6 +117,9 @@ def main() -> int:
         x.add_argument("--art", choices=["toon3d", "painted"])
         x.add_argument("--voice", action="append", metavar="ROLE=VOICE", help="use a saved clone, e.g. jin=me or *=me")
         x.add_argument("--seed", type=int, default=1)
+    x = sub.add_parser("book", help="turn a series into a print PDF, an e-book and a reader that plays its videos")
+    x.add_argument("--project", default="projects/default")
+    x.add_argument("--bleed", action="store_true", help="add 0.125 inch around the PDF pages for a printer to cut off")
     x = sub.add_parser("ideas", help="story ideas from what is new in the world (goes online)")
     x.add_argument("topic", nargs="?", default="", help="for example: deep sea, chess, old trains")
     x = sub.add_parser("clone", help="save a voice you have permission to use")
@@ -154,6 +157,13 @@ def main() -> int:
         print('\nLike one?  bear make "paste it here" --project new-name')
     elif a.cmd == "setup":
         setup(a)
+    elif a.cmd == "book":
+        from .book import make as bind
+        try:
+            r = bind(Path(a.project), a.bleed)
+        except ValueError as e:
+            sys.exit(f"no book: {e}")
+        print(f"{r['folder']}: reader.html, book.epub, book.pdf  {r['pages']} pages\nprint sharpness: usually {r['dpi']} dpi, lowest {r['dpi_low']} (printers like 300)")
     elif a.cmd == "clone":
         from .voice_engine import Registry
         print("saved:", Registry().enroll(a.id, a.wav, a.speaker, "permission confirmed on the command line").id)
