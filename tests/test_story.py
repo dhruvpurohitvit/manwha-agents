@@ -1,10 +1,8 @@
-import json, re
+import json
 import pytest
-from swarm import ROOT
 from swarm.blackboard import Blackboard
 from swarm.lore import Lore
 from swarm.schemas import Fact, StoryStateHandoff
-from swarm.schemas import PanelBlueprint
 from swarm.storyboard import WORDS, Writer, alike, beats_schema, extract, fault, finish_panel, gbnf, people, rhythm, same_place, shown, structure, tell, write_segment
 
 QUIET = {"facts": [], "answered": [], "question": ""}

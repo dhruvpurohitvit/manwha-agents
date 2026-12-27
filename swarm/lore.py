@@ -4,7 +4,6 @@ import hashlib, json, re, sqlite3
 from pathlib import Path
 import numpy as np, sqlite_vec, yaml
 from .blackboard import Blackboard
-from . import ROOT
 from .schemas import CharacterSheet, Fact, StoryStateHandoff
 
 DIM = 384

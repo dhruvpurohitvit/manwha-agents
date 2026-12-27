@@ -1,5 +1,6 @@
 """Turns a story request into strict panel blueprints. The model may only fill in a form; code does the rest."""
 from __future__ import annotations
+from collections.abc import Callable, Sequence
 import atexit, json, os, random, re, socket, subprocess, threading, time
 from pathlib import Path
 from typing import get_args
@@ -38,7 +39,7 @@ def same_place(beats: list[dict], before: str = "") -> None:
 def echoes(out, prompt: str) -> bool:
     """True when an answer repeats 5 words in a row from the instructions: RULES and the last paragraph of the prompt. Story text stands above that paragraph and may be repeated."""
     runs = lambda t: {tuple(x[i:i + 5]) for x in [re.findall(r"[a-z0-9']+", t.lower())] for i in range(len(x) - 4)}
-    texts = lambda v: [v] if isinstance(v, str) else [t for x in (v.values() if isinstance(v, dict) else v if isinstance(v, list) else []) for t in texts(x)]
+    texts: Callable = lambda v: [v] if isinstance(v, str) else [t for x in (v.values() if isinstance(v, dict) else v if isinstance(v, list) else []) for t in texts(x)]
     rules = runs(RULES) | runs(prompt.rsplit("\n\n", 1)[-1])
     return any(runs(t) & rules for t in texts(out))
 
@@ -64,7 +65,7 @@ def structure(n: int, segment: int, owes: bool) -> list[str]:
     return [p for p in ORDERS[segment % len(ORDERS)].split() if p in first[:size]]
 
 
-def beats_schema(parts: list[str], owes: bool = False, names: list[str] = (), secret: str = "", asks: str = "", given: bool = True) -> dict:
+def beats_schema(parts: list[str], owes: bool = False, names: Sequence[str] = (), secret: str = "", asks: str = "", given: bool = True) -> dict:
     event = _text(40, 150) | ({"starts": names} if names else {})  # an event starts with the person who acts
     beat = lambda p: _obj(**({} if p == "hook" and given else {"event": event}), place=_text(6, 70), mood={"enum": ["night", "dusk", "day"]})
     return _obj(**({"answer": _text(15, 110)} if owes else {}), **({"truth": _text(30, 150) | {"starts": [secret]}} if secret else {}), beats=_obj(**{p: beat(p) for p in parts}), question=_text(15, 100) | ({"starts": [asks]} if asks else {}), summary=_text(40, 300))
@@ -240,7 +241,7 @@ def shot_schema(shots: list, names: list[str]) -> dict:
     return _obj(panels={"type": "array", "each": [_obj(who={"enum": names}, feels=_enum(Emotion), does=does, **form[kind]) for _, kind in shots]})
 
 
-def fault(line: str, who: str, to: str, does: str, event: str, before: list[dict], gone: list[str] = (), lost: list[str] = ()) -> str:
+def fault(line: str, who: str, to: str, does: str, event: str, before: list[dict], gone: Sequence[str] = (), lost: Sequence[str] = ()) -> str:
     """Why this line may not be printed, or nothing. before: the lines that stand, oldest first."""
     said, talk = words(line), [b for b in before if b["kind"] == "speaks"]
     first = _norm(line).split()[:2]
@@ -628,7 +629,8 @@ def with_names(sentence: str, brief: dict, first: dict) -> str:
         job, name = re.search(r", (?:protagonist|antagonist|ally)\. (.*?), [^,]+\. Wants", c), first[c.split(":")[0]]
         if job and name not in sentence:
             core = re.sub(r"^(an?|the|his|her|their) ", "", job[1], flags=re.I)
-            sentence = re.sub(rf"\b((?:an?|the|his|her|their) (?:\w+ )?)?{re.escape(core)}\b", lambda m: f"{m[0]} {name}", sentence, count=1, flags=re.I)
+            if m := re.search(rf"\b((?:an?|the|his|her|their) (?:\w+ )?)?{re.escape(core)}\b", sentence, flags=re.I):
+                sentence = f"{sentence[:m.end()]} {name}{sentence[m.end():]}"
     return whole(sentence, 180)
 
 
@@ -638,7 +640,7 @@ def write_segment(w: Writer, brief: dict, n: int, seed: int, note=lambda s: None
         raise ValueError("everyone in this story is dead or missing: write that someone returns")
     if w.kind == "template":
         raw, head = template(brief, n, seed)
-        plan = dict(parts=[], beats=[], owed="")
+        plan: dict = dict(parts=[], beats=[], owed="")
     else:
         note("plan")
         plan = plot(w, brief, n, seed)

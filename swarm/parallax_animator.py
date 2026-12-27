@@ -445,8 +445,8 @@ def animate(p: PanelBlueprint, art: dict, out: Path, w: int, h: int, fps: int, f
         for c in dict.fromkeys((codec(), tuple(X264))):  # laptops allow only a few NVENC jobs at once
             ff, luma = writer([str(tmp)], w, h, fps, c), []
             try:
-                for f in tl:
-                    im = r.frame(f)
+                for t in tl:
+                    im = r.frame(t)
                     luma.append(float(im[::8, ::8, :3].mean()))
                     ff.stdin.write(im.tobytes())
             except (BrokenPipeError, OSError):

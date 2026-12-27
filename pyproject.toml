@@ -2,7 +2,7 @@
 name = "bear"
 version = "2.0.0"
 description = "One sentence becomes a painted manhwa, a voiced motion video and a book, on your own computer."
-requires-python = ">=3.11,<3.14"
+requires-python = ">=3.12,<3.14"
 dependencies = [
   "fastapi>=0.115,<1",
   "faster-whisper>=1.2,<2",
