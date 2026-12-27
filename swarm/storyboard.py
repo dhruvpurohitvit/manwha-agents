@@ -593,7 +593,7 @@ def direct(rows: list[dict], brief: dict, plan: dict) -> list[dict]:
     return raw
 
 
-def write_segment(w: Writer, brief: dict, n: int, seed: int) -> tuple[list[PanelBlueprint], StoryStateHandoff, dict]:
+def write_segment(w: Writer, brief: dict, n: int, seed: int, note=lambda s: None) -> tuple[list[PanelBlueprint], StoryStateHandoff, dict]:
     allowed = {c.split(":")[0] for c in brief["cast"]}
     if not allowed:
         raise ValueError("everyone in this story is dead or missing: write that someone returns")
@@ -601,7 +601,9 @@ def write_segment(w: Writer, brief: dict, n: int, seed: int) -> tuple[list[Panel
         raw, head = template(brief, n, seed)
         plan = dict(parts=[], beats=[], owed="")
     else:
+        note("plan")
         plan = plot(w, brief, n, seed)
+        note("dialogue")
         head, rows = plan["head"], []
         left = list(zip(plan["parts"], plan["beats"], rhythm(plan["parts"], n, brief["segment"], seed)))
         while left:
@@ -609,6 +611,7 @@ def write_segment(w: Writer, brief: dict, n: int, seed: int) -> tuple[list[Panel
             while left and sum(len(x[2]) for x in now + left[:1]) <= SCENE:
                 now.append(left.pop(0))
             rows += write_scene(w, brief, plan, now, rows, seed)
+        note("shots")
         raw = direct(rows, brief, plan)
     panels: list[PanelBlueprint] = []
     for i, r in enumerate(raw):
