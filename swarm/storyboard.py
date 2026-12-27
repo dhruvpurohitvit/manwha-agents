@@ -306,7 +306,8 @@ class Server:
                 s.bind(("127.0.0.1", 0))
                 port = s.getsockname()[1]
             log = open(MODELS / "llama-server.log", "w")
-            self.p = subprocess.Popen([str(self.binary()), "-m", str(model), "-c", str(ctx), "-np", "1", "-ngl", "99" if gpu else "0", "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0", "--host", "127.0.0.1", "--port", str(port)], stdout=log, stderr=log)
+            # Half the cores and no busy waiting: with every core taken by film work, one thread a core was over six times slower.
+            self.p = subprocess.Popen([str(self.binary()), "-m", str(model), "-t", str(max(2, (os.cpu_count() or 4) // 2)), "--poll", "0", "-c", str(ctx), "-np", "1", "-ngl", "99" if gpu else "0", "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0", "--host", "127.0.0.1", "--port", str(port)], stdout=log, stderr=log)
             remember_child(MODELS / "gpu.db", self.p.pid)
             self.url, end = f"http://127.0.0.1:{port}", time.time() + 120
             while time.time() < end and self.p.poll() is None:
