@@ -46,7 +46,7 @@ def nvenc() -> str:
     """Empty when this card really encodes video, checked with eight small frames. Otherwise the reason."""
     try:
         r = subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=30", "-frames:v", "8", "-pix_fmt", "yuv420p", "-c:v", "h264_nvenc", "-f", "null", "-"],
-                           capture_output=True, text=True, encoding="utf8", errors="replace", timeout=30)
+                           stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf8", errors="replace", timeout=30)
     except FileNotFoundError:
         return "FFmpeg is missing"
     except subprocess.TimeoutExpired:
