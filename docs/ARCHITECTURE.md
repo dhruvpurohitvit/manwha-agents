@@ -44,7 +44,7 @@ There are no 3D models and no body templates. FLUX.2 Klein 4B draws everything i
 1. **Reference:** each person is drawn once, from the words the story invented for body, face, hair and clothes.
 2. **Panel:** the shot, the action and the place are painted from words, with the references of the people in it.
 3. **Check:** a small model finds the faces, another measures how alike each one is to its reference. A wrong or missing face means one more try with a new seed, and the better picture is kept.
-4. **Detail:** small faces are painted again at a higher size. Eyes-only shots are cut in and painted again.
+4. **Detail:** eyes-only shots are cut in and painted again.
 5. **Life:** only the mouth and the eyes are painted again, for talking and blinking.
 
 The likeness limit is 0.78. On seven test panels of four people, the same person scored 0.85 to 0.95 and different people 0.73 at most. Faces under 60 pixels are not judged.

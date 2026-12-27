@@ -146,9 +146,10 @@ def test_clips_from_two_encoders_and_an_older_bear_still_join(tmp_path):
     assert r["frames"] == 120 and abs(r["video"] - 5) < .01
     bad = subprocess.run(["ffmpeg", "-v", "error", "-i", str(tmp_path / "e.mp4"), "-f", "null", "-"], capture_output=True, text=True)
     assert not bad.stderr
-    ff("-i", b, "-frames:v", 1, tmp_path / "x.png")
-    ff("-i", tmp_path / "e.mp4", "-vf", "select=eq(n\\,60)", "-frames:v", 1, tmp_path / "y.png")
-    assert abs(cv2.imread(str(tmp_path / "x.png")).astype(int) - cv2.imread(str(tmp_path / "y.png"))).max() < 3
+    def frames(v):  # one checksum for each decoded frame
+        out = subprocess.run(["ffmpeg", "-v", "error", "-i", str(v), "-map", "0:v", "-f", "framemd5", "-"], capture_output=True, text=True).stdout
+        return [x.split(",")[-1].strip() for x in out.splitlines() if x[0] != "#"]
+    assert frames(tmp_path / "e.mp4") == frames(old) + frames(a) + frames(b) + frames(old)
 
 
 def test_critic_names_what_to_redo(tmp_path):

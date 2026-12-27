@@ -1,6 +1,6 @@
 import cv2, numpy as np, pytest
 from PIL import Image
-from swarm.lettering import BAR, FONTS, bubble, caps, crosses, font, pause, scroll, sound_word, split, spot, strip
+from swarm.lettering import BAR, FONTS, bubble, caps, crosses, font, length, pause, scroll, sound_word, split, spot, strip
 from swarm.schemas import PanelBlueprint
 
 KINDS = ["speech", "shout", "thought", "whisper", "narration"]
@@ -62,12 +62,12 @@ def test_only_the_word_i_has_bars():
     assert caps("I think it's Min... I'm in").replace(BAR, "|") == "I TH|NK |T’S M|N… I’M |N"
     assert caps("A.I. or I-it?").replace(BAR, "|") == "A.|. OR |-|T?" and caps('"No," I said.') == f"“NO,” I SA{BAR}D."
     f = font("BearLettering", 100)
-    assert f.getlength(BAR) < .7 * f.getlength("I") and f.getlength("AVA") < sum(map(f.getlength, "AVA")) - 5
+    assert f.getlength(BAR) < .7 * f.getlength("I") and length(f, "AVA") < sum(map(f.getlength, "AVA")) - 5
 
 
 def test_lines_are_widest_in_the_middle():
     lines = split(caps("I told you never to come back to this house again").split(), 4, f := font("BearLettering", 40), False)[1]
-    a, b, c, d = map(f.getlength, lines)
+    a, b, c, d = (length(f, x) for x in lines)
     assert a < max(b, c) and d < max(b, c) and " ".join(lines) == caps("I told you never to come back to this house again")
 
 

@@ -232,32 +232,32 @@ class Artist:
             crop = cv2.resize(im[y:y + int(ch), x:x + int(cw)], (W, H), interpolation=cv2.INTER_CUBIC)
             im = relight(PAINTER.paint(f"Redraw this same extreme close-up of the eyes with very fine ink lines and detailed irises. Same person, same expression, same light, same framing. {style()['face']} {style()['avoid']}", W, H, p.seed, [crop]), crop)
             boxes = [None] * len(boxes)
-        for b in boxes if p.framing != "extreme_close" else []:
-            if b and 40 < (b[2] - b[0]) * W < 260:  # a small face gets few pixels, so it is drawn again larger
-                im = self.redraw(im, b, f"Redraw this same face with much finer ink detail. Same person, same expression, same angle, same light. {style()['face']} {style()['avoid']}", 512, p.seed)
         g, art = style().get("grade"), {"backend": self.name, "faces": boxes, "likeness": like, "picture": str(out / "panel.png")}
         save = lambda name, x: write_image(out / f"{name}.png", grade(x, g, p.seed) if g else x)
         save("panel", im)
         who_speaks = cast.index(p.speaker) if p.line and p.delivery != "thought" and p.speaker in cast else None
-        for name, n, change in (("talk", who_speaks, "the mouth is open, in the middle of a word"), ("blink", 0 if cast and p.framing in ("close", "medium") else None, "both eyes are closed")):
+        for name, n, part, change in (("talk", who_speaks, (.78, .34, .24), "the mouth is open, in the middle of a word"), ("blink", 0 if cast and p.framing in ("close", "medium") else None, (.46, .5, .2), "both eyes are closed")):
             if n is not None and boxes[n] and (boxes[n][2] - boxes[n][0]) * W > 60:
-                save(name, self.redraw(im, boxes[n], f"Same picture, same person, same drawing style, but {change}. Change nothing else.", 384, p.seed))
+                save(name, self.redraw(im, boxes[n], f"Same picture, same person, same drawing style, but {change}. Change nothing else.", 384, p.seed, part))
                 art[name] = str(out / f"{name}.png")
         every = [c.id for c in p.cast if c.id in sheets]  # boxes in the order of the whole cast
         art["faces"], art["likeness"] = ([dict(zip(cast, x, strict=True)).get(i) for i in every] for x in (boxes, like))
         return {"talk": None, "blink": None} | art
 
     @staticmethod
-    def redraw(im: np.ndarray, box: list, prompt: str, size: int, seed: int) -> np.ndarray:
-        """Paint one face again from its own crop and lay it back with a soft round edge."""
+    def redraw(im: np.ndarray, box: list, prompt: str, size: int, seed: int, part: tuple[float, float, float]) -> np.ndarray:
+        """Paint one face again from its own crop, but take only the mouth or the eyes: a full new face loses scars and expression.
+        part: how far down the face it lies, then half its width and half its height, all as shares of the face box."""
         H, W = im.shape[:2]
         s = min(H, W, int(max((box[2] - box[0]) * W, (box[3] - box[1]) * H) * 1.6))
         x, y = (int(np.clip((box[i] + box[i + 2]) / 2 * n - s / 2, 0, n - s)) for i, n in ((0, W), (1, H)))
         crop = im[y:y + s, x:x + s]
         new = cv2.resize(PAINTER.paint(prompt, size, size, seed, [cv2.resize(crop, (size, size), interpolation=cv2.INTER_CUBIC)]), (s, s), interpolation=cv2.INTER_AREA)
-        r = np.hypot(*np.meshgrid(np.linspace(-1, 1, s), np.linspace(-1, 1, s)))
+        bw, bh = (box[2] - box[0]) * W, (box[3] - box[1]) * H
+        gx, gy = np.meshgrid(np.arange(s) + x, np.arange(s) + y)
+        r = np.hypot((gx - (box[0] * W + bw / 2)) / (part[1] * bw), (gy - (box[1] * H + part[0] * bh)) / (part[2] * bh))
         new = relight(new, crop)
-        m = np.clip((.9 - r) / .3, 0, 1).astype(np.float32)[..., None]
+        m = np.clip((1 - r) / .3, 0, 1).astype(np.float32)[..., None]
         out = im.copy()
         out[y:y + s, x:x + s] = (crop * (1 - m) + new * m).round().astype(np.uint8)
         return out

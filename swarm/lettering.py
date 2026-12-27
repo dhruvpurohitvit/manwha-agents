@@ -1,6 +1,6 @@
 """Bubbles, captions, sound words and the scrolling strip. All are drawn from shapes and fonts, never by an image model."""
 from __future__ import annotations
-import functools, math, random, re
+import functools, json, math, random, re
 import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -15,6 +15,29 @@ SMALL = {"a", "an", "the", "i", "to", "of", "and", "or", "but", "in", "on", "at"
 @functools.lru_cache(64)
 def font(name: str, px: int):
     return ImageFont.truetype(str(FONTS / f"{name}.ttf"), px)
+
+
+@functools.lru_cache(1)
+def pairs() -> dict[str, int]:
+    """Pillow on Windows cannot read this font's own kerning, so the pairs lie beside it, in thousandths of the size."""
+    return json.loads((FONTS / "kerning.json").read_text(encoding="utf8"))
+
+
+@functools.lru_cache(4096)
+def letter(f, c: str) -> float:
+    return f.getlength(c)
+
+
+def steps(f, s: str) -> list[float]:
+    """Where each letter starts, and where the text ends."""
+    at = [0.]
+    for i, c in enumerate(s):
+        at.append(at[-1] + letter(f, c) + pairs().get(s[i:i + 2], 0) * f.size / 1000)
+    return at
+
+
+def length(f, s: str) -> float:
+    return steps(f, s)[-1]
 
 
 # ---- type ----
@@ -41,7 +64,7 @@ def caps(text: str) -> str:
 def split(words: list[str], n: int, f, flat: bool) -> tuple[float, list[str]]:
     """The best way to set the words in n lines: widest in the middle, or all alike in a box. Returns how uneven it is, too."""
     rim = [1 if flat else math.sqrt(1 - ((i - (n - 1) / 2) / (n / 2 + .3)) ** 2) for i in range(n)]
-    unit = f.getlength(" ".join(words)) / sum(rim)
+    unit = length(f, " ".join(words)) / sum(rim)
     best = {0: (0.0, [])}
     for i in range(n):
         new = {}
@@ -50,7 +73,7 @@ def split(words: list[str], n: int, f, flat: bool) -> tuple[float, list[str]]:
                 if i == n - 1 and b < len(words):
                     continue
                 s, last = " ".join(words[a:b]), words[b - 1].replace(BAR, "I").lower()
-                bad = c + (f.getlength(s) / unit - rim[i]) ** 2 + (b < len(words)) * (.12 * (last in SMALL) - .06 * (last[-1] in ".,!?…—"))
+                bad = c + (length(f, s) / unit - rim[i]) ** 2 + (b < len(words)) * (.12 * (last in SMALL) - .06 * (last[-1] in ".,!?…—"))
                 if b not in new or bad < new[b][0]:
                     new[b] = (bad, lines + [s])
         best = new
@@ -63,7 +86,7 @@ def layout(text: str, px: int, flat: bool, shape: float, width: float) -> tuple:
     lead = px * 1.08
     for n in range(1, min(9, len(words)) + 1):
         bad, lines = split(words, n, f, flat)
-        w, h = max(map(f.getlength, lines)), lead * (n - 1) + px * .72
+        w, h = max(length(f, x) for x in lines), lead * (n - 1) + px * .72
         c = abs(math.log((w + px) / (h + px) / shape)) + 1.2 * bad / n + 9 * max(0, w / width - 1)
         if best is None or c < best[0]:
             best = (c, f, lines, w, h, lead)
@@ -140,7 +163,7 @@ def around(lines: list[str], f, lead: float, w: float, h: float, pad: float) -> 
     a, b, grow = w / 2, h / 2 * 1.12, 1.0
     for i, t in enumerate(lines):
         y = abs(i - (len(lines) - 1) / 2) * lead + f.size * .36
-        grow = max(grow, ((f.getlength(t) / 2 / a) ** 2.35 + (y / b) ** 2.35) ** (1 / 2.35))
+        grow = max(grow, ((length(f, t) / 2 / a) ** 2.35 + (y / b) ** 2.35) ** (1 / 2.35))
     return a * grow + pad, b * grow + pad * .85
 
 
@@ -250,7 +273,9 @@ def bubble(text: str, w: int, h: int, picture: np.ndarray, faces: list, who: int
     layer = Image.fromarray(im)
     d, big = ImageDraw.Draw(layer), font("BearLettering", size * K)
     for i, t in enumerate(lines):  # placed by the capitals' height, so accents and commas do not move the block
-        d.text((mid[0] * K, (mid[1] + (i - (len(lines) - 1) / 2) * lead + size * .35) * K), t, font=big, fill=(250, 246, 236) if note else (62, 56, 72) if soft else INK, anchor="ms")
+        spots = steps(big, t)
+        for c, x0 in zip(t, spots, strict=False):
+            d.text((mid[0] * K + x0 - spots[-1] / 2, (mid[1] + (i - (len(lines) - 1) / 2) * lead + size * .35) * K), c, font=big, fill=(250, 246, 236) if note else (62, 56, 72) if soft else INK, anchor="ls")
     box = [float(v) for v in (x / w, y / h, (x + bw) / w, (y + bh) / h)]
     return layer.resize((w, h), Image.BOX), {"box": box, "inside": min(box) >= -.005 and max(box) <= 1.005}
 
