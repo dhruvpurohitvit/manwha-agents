@@ -2,15 +2,14 @@
 from __future__ import annotations
 from enum import Enum
 from typing import Any, Literal
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-Framing = Literal["close", "medium", "wide", "clash"]
+Framing = Literal["wide", "medium", "over_shoulder", "close", "extreme_close", "action"]
 Mood = Literal["night", "dusk", "day", "menace"]
 Emotion = Literal["calm", "angry", "determined", "afraid", "sad", "happy", "shocked", "smug"]
-Pose = Literal["stand", "stance", "guard", "point", "slump", "reach", "punch", "arms_crossed", "sit", "walk", "run"]
+Delivery = Literal["speech", "shout", "whisper", "thought", "narration"]
 Camera = Literal["dolly_in", "dolly_out", "pan_left", "pan_right", "whip_pan", "dutch_tilt", "impact_shake"]
-Location = Literal["rooftop", "street", "classroom", "corridor", "alley", "forest", "bedroom"]
-Angle = Literal["eye", "low", "high"]
+Angle = Literal["eye", "low", "high", "dutch"]
 Predicate = Literal["status", "injury", "has", "lost", "knows", "relationship", "location"]
 Genre = Literal["action", "fantasy", "thriller", "comedy", "romance", "drama", "horror", "mystery", "sci-fi", "slice of life"]
 Sfx = Literal["none", "impact", "whoosh", "heartbeat", "wind"]
@@ -28,18 +27,20 @@ class Tier(str, Enum):
 
 
 class CharacterSheet(Strict):
+    model_config = ConfigDict(extra="ignore")  # sheets saved by an older version hold fields that are gone
     id: str = Field(pattern=r"^[a-z][a-z0-9_]{0,23}$")
     name: str
     role: str
-    model: str
     voice: str
-    outfit: str = ""
-    look: str = ""  # one plain sentence for the painter, the same in every panel
+    # What the painter draws, in the same words in every panel. All of it is invented for the story.
+    look: str = ""  # who this is at a glance: age, gender, hair with its colour
+    body: str = ""  # height, build and posture
+    face: str = ""  # face shape, eyes, nose, skin, marks
+    outfit: str = ""  # clothes with their colours
     traits: list[str] = []
     gender: Literal["he", "she", "they"] = "they"
     want: str = ""
     talks: str = ""
-    tint: dict[str, str] = {}  # {"hair": "#rrggbb", "top": "#rrggbb"}; empty keeps the model's own colours
 
 
 class Fact(Strict):
@@ -55,7 +56,6 @@ class StoryStateHandoff(Strict):
     segment: int
     summary: str
     place: str = ""
-    location: Location = "street"
     mood: Mood = "night"
     present: list[str] = []
     last_line: str = ""
@@ -65,8 +65,8 @@ class StoryStateHandoff(Strict):
 
 
 class CastMember(Strict):
+    model_config = ConfigDict(extra="ignore")
     id: str
-    pose: Pose = "stand"
     emotion: Emotion = "calm"
 
 
@@ -77,20 +77,24 @@ class PanelBlueprint(Strict):
     framing: Framing
     angle: Angle = "eye"
     camera: Camera = "dolly_in"
-    place: str = Field(default="", max_length=60)  # where the story says it is, in its own words
-    location: Location = "street"  # the 3D stage that comes closest
+    place: str = Field(default="", max_length=80)  # where it is, in the story's own words
+    action: str = Field(default="", max_length=180)  # what is seen: who does what, with which body movement and object
     mood: Mood = "night"
     cast: list[CastMember] = Field(default=[], max_length=2)
     speaker: str | None = None
     line: str = Field(default="", max_length=140)
+    delivery: Delivery = "speech"  # the shape of the bubble and how the voice says it
     sfx: Sfx = "none"
     peak: bool = False  # the reversal: a splash page in the book, the impact shot in the video
     seed: int = 1
 
+    @field_validator("framing", mode="before")
+    @classmethod
+    def renamed(cls, v):
+        return "action" if v == "clash" else v  # series made by an older version still open
+
     @model_validator(mode="after")
     def coherent(self):
-        if self.framing == "clash" and len(self.cast) != 2:
-            raise ValueError("a clash needs exactly two characters")
         if len({c.id for c in self.cast}) != len(self.cast):
             raise ValueError("the same character appears twice")
         if self.line and not self.speaker:
