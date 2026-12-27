@@ -118,7 +118,7 @@ def panels(b: Blackboard) -> list[dict]:
             t["line"], t["what"] = p.get("line", ""), p.get("action", "")
         if r["status"] == "done":
             made = r["kind"] != "voice" or json.loads(r["result"]).get("path")
-            t[name[r["kind"]]] = round(r["started"] * 1000) if made else 0
+            t[name[r["kind"]]] = round((r["started"] or 1) * 1000) if made else 0
             t["page"] = t["clip"]
         elif r["status"] in ("leased", "dead"):
             t["now"] = "failed" if r["status"] == "dead" else t["now"] or r["kind"]
@@ -393,8 +393,8 @@ def build(projects: Path = HOME / "projects", voice_dir: Path | None = None) -> 
             strip = f.with_name("strip.jpg")
             out["clips"].append({"id": f.parent.name, "strip": _shape(str(strip), strip.stat().st_mtime_ns) if strip.is_file() else None, "part": part, "mode": unit, "summary": h.summary if h else "", "start": round(start, 2), "seconds": round(seconds, 1), "panels": count, "v": f.stat().st_mtime_ns // 10**6})
             start += seconds
-        for k, x in (("episode", "episode.mp4"), ("book", "book/reader.html")):
-            out[k] = int((d / x).stat().st_mtime) if (d / x).is_file() else 0
+        for k, made in (("episode", d / "episode.mp4"), ("book", d / "book/reader.html")):
+            out[k] = int(made.stat().st_mtime) if made.is_file() else 0
         return out
 
     @app.get("/api/status")
@@ -421,9 +421,9 @@ def build(projects: Path = HOME / "projects", voice_dir: Path | None = None) -> 
     def page():
         return HTMLResponse(PAGE.read_text(encoding="utf8"), headers={"Cache-Control": "no-cache"})
 
-    @app.get("/studio.woff2")
+    @app.get("/archivo.woff2")
     def font():
-        return FileResponse(PAGE.with_suffix(".woff2"), headers={"Cache-Control": "max-age=604800"})
+        return FileResponse(PAGE.parent / "fonts/Archivo.woff2", headers={"Cache-Control": "max-age=604800"})
 
     @app.get("/panel/{name}/{part}/{n}/{what}")
     def panel(name: str, part: int, n: int, what: Literal["art", "page", "voice", "clip"]):
