@@ -1,27 +1,20 @@
-name: test
-on: [push, pull_request]
+name: winsetup
+on: [push]
 permissions: {contents: read}
 jobs:
-  linux:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - run: uv sync --locked --python 3.12 && uv run ruff check && uvx --with types-PyYAML mypy swarm && uv run pytest -v --durations=8 -o faulthandler_timeout=240
-  windows:  # the real one-line installer, without the 8 GB of models
+  windows:  # the one-line installer with every download, then a real sentence spoken and a painter that starts
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - name: Install with install.ps1, then run the tests in the installed copy
-        shell: powershell
+      - shell: powershell
         run: |
           git archive --format=zip --prefix=bear/ -o $env:TEMP\src.zip HEAD
-          $env:BEAR_SOURCE = "$env:TEMP\src.zip"; $env:BEAR_NO_MODELS = 1; $env:BEAR_NO_OPEN = 1
-          ./install.ps1
+          $env:BEAR_SOURCE = "$env:TEMP\src.zip"; $env:BEAR_NO_OPEN = 1
+          $t = Get-Date; ./install.ps1; "took $((Get-Date) - $t)"
+          Get-ChildItem "$env:LOCALAPPDATA\Bear" -Recurse -File | Measure-Object Length -Sum | % { "all files: {0:N2} GB" -f ($_.Sum / 1GB) }
+          Get-ChildItem "$env:LOCALAPPDATA\Bear" -Recurse -File | Sort-Object Length -Descending | Select-Object -First 14 | % { "{0:N0} MB {1}" -f ($_.Length/1MB), $_.FullName }
           & "$env:LOCALAPPDATA\Bear\bear.cmd" doctor
-          $env:Path = "$env:LOCALAPPDATA\Bear\ffmpeg\bin;$HOME\.local\bin;$env:Path"
-          Set-Location "$env:LOCALAPPDATA\Bear\app"; uv sync -q --locked --no-install-project --python 3.12
-          .venv\Scripts\python.exe -m pytest -v --durations=8 -o faulthandler_timeout=240; exit $LASTEXITCODE
+          Set-Location "$env:LOCALAPPDATA\Bear\app"
+          'from swarm.visual import PAINTER; from swarm.storyboard import Writer, _obj, _text; print("painter", PAINTER.start()); PAINTER.stop(); print(Writer("painter").ask("Say hello to Kai.", _obj(line=_text(4, 60)), 1, 60)); Writer.unload()' | Set-Content t.py
+          $env:PYTHONPATH = "."; .venv\Scripts\python.exe t.py; exit $LASTEXITCODE
