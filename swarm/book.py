@@ -429,7 +429,11 @@ def make(project: Path, bleed: bool = False) -> dict:
     data = json.dumps(book).replace("<", "\\u003c")
     (tmp / "reader.html").write_text(READER.replace("%BOOK%", data, 1).replace("%TITLE%", html.escape(title), 1), encoding="utf8")
     if out.exists():
-        out.replace(old)
+        try:
+            out.replace(old)
+        except PermissionError:  # Windows keeps files that are open in another program
+            shutil.rmtree(tmp, ignore_errors=True)
+            raise RuntimeError("the old book is open in another program: close it and try again") from None
     tmp.replace(out)
     shutil.rmtree(old, ignore_errors=True)
     return {"folder": str(out), "pages": len(sheets), "dpi": round(statistics.median(art.dpi)), "dpi_low": round(min(art.dpi)), "bleed": bleed}
