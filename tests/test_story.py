@@ -466,3 +466,8 @@ def test_names_with_a_hyphen_and_genre_words():
     cast = [dict(person(n, "he", "ally"), hair="black", cut="short") for n in ("A", "B", "C")]
     distinct(cast)
     assert len({c["top_colour"] for c in cast}) == len({c["cut"] for c in cast}) == 3 and all(c["top_colour"] != c["legs_colour"] for c in cast[1:])
+
+
+def test_a_pronoun_after_the_second_name_is_not_about_the_first():
+    f = who([], **{"Ji-ho": ("character", "he"), "Sora": ("character", "she")})
+    assert [(p["name"], p["gender"]) for p in people(Fake(f), "Ji-ho, 24, a tuner. Sora is rich. She does not know that he wrote her song.")] == [("Ji-ho", "he"), ("Sora", "she")]

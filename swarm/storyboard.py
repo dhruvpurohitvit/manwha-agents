@@ -217,8 +217,9 @@ def people(w: Writer, text: str) -> list[dict]:
             n = ""  # "a food critic" is not somebody called Critic
         if not any(re.search(rf"\b{re.escape(x)}\b(?!')", f"{p['who']} {n}") for o in out for x in o["name"].split()) and p["who"].lower() not in {o["who"].lower() for o in out}:
             out.append({"who": p["who"], "gender": p["gender"], "name": n})
-    if out and (m := re.search(r"\b(?:(she|her|herself)|he|his|him|himself)\b", text, re.I)):
-        out[0]["gender"] = "she" if m[1] else "he"  # the first pronoun nearly always means the main person
+    alone = text[:min([i for o in out[1:] if (i := text.find(o["name"] or o["who"])) >= 0] or [len(text)])]
+    if out and (m := re.search(r"\b(?:(she|her|herself)|he|his|him|himself)\b", alone, re.I)):
+        out[0]["gender"] = "she" if m[1] else "he"  # a pronoun before anybody else is named means the main person
     return out[:5]
 
 
