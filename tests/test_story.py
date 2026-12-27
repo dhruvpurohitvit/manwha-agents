@@ -26,7 +26,7 @@ class Fake:
 
 def person(name, gender, role, colour="black", job="Clerk"):
     return dict(name=name, gender=gender, role=role, job=job, trait="patient", wants="To keep the plant", talks="Short and dry", age=44, origin="Indian", build={"black": "slim", "red": "heavy"}.get(colour, "lean"), hair="jet-black", cut="short",
-                face="Round face, brown eyes", top_colour=colour, top="shirt", legs_colour="navy blue", legs="jeans", shoes_colour="white", shoes="sneakers")
+                face="Round face, brown eyes", top_colour=colour, top="shirt", legs_colour="navy blue", legs="jeans", shoes_colour="white", shoes="sneakers", badge="office key card")
 
 
 def panel(who, line, to="Ravi", does="lifts the pot"):
@@ -74,7 +74,7 @@ def test_any_story_gets_its_own_cast(lore):
     c = lore.characters()
     assert set(c) == {"asha", "ravi", "bose"}
     assert len({x.voice for x in c.values()}) == 3
-    assert c["asha"].look.startswith("a 44-year-old woman, slim build, Indian") and c["ravi"].outfit == "red shirt, navy blue jeans, white sneakers" and c["bose"].body and c["bose"].face
+    assert c["asha"].look.startswith("a 44-year-old woman, slim build, Indian") and c["ravi"].outfit == "red shirt, navy blue jeans, white sneakers, office key card" and c["bose"].body and c["bose"].face
     assert lore.about()["title"] == "Leaf" and len(lore.open_threads()) == 2
     lore.ensure_bible(Fake(), "something else")  # a second clip never asks again
 
@@ -261,7 +261,7 @@ def test_the_script_doctor_keeps_only_lines_without_a_fault(lore):
     lines = [p.line for p in panels]
     assert "My chair faces north, Ravi." in lines and lines.count("Behind your chair, obviously.") <= 1  # a better line replaces the draft, a repeated one does not
     assert not any("green plant" in x or len(x.split()) > WORDS for x in lines)
-    assert "[only says what the picture shows]" in f.asked[2] and f"[longer than {WORDS} words]" in f.asked[2]
+    assert "[only says what the picture shows" in f.asked[2] and f"[longer than {WORDS} words]" in f.asked[2]
 
 
 def test_faults():
@@ -326,7 +326,7 @@ def test_the_users_people_and_event_are_in_the_first_picture(tmp_path, size):
     l.ensure_bible(Fake(who([("night bus driver", "he", ""), ("the same passenger", "she", "")]), {**BIBLE, "cast": [person("Jun", "he", "protagonist", "red", "night bus driver"), person("Ara", "she", "antagonist", "black", "the same passenger"), person("Bo", "he", "ally", "grey")]}), text)
     parts = structure(size, 1, False)
     head = dict(truth="Ara died.", beats={x: dict(event=f"Jun{i} counts{i} coins{i}", place="Bus aisle", mood="night") for i, x in enumerate(parts)}, question="Who is she", summary="Jun drives.")
-    rows = [panel("Jun" if i % 2 else "Ara", f"alpha{i} beta{i}.", "Ara" if i % 2 else "Jun", f"kicks {'Ara' if i % 2 else 'Jun'} hard{i} low{i}") for i in range(size)]
+    rows = [panel("Jun" if i % 2 else "Ara", f"{chr(97 + i) * 3} {chr(97 + i) * 4} {chr(97 + i) * 5}.", "Ara" if i % 2 else "Jun", f"kicks {'Ara' if i % 2 else 'Jun'} hard{i} low{i}") for i in range(size)]
 
     class F2(Fake):
         def ask(self, user, schema, *a, **k):
@@ -349,3 +349,46 @@ def test_an_action_fits_its_framing(lore):
     p = write_segment(f, lore.brief(1, "Asha hides the plant"), 12, 1)[0]
     assert "shoulder" not in p[5].action and all(len(x.cast) == 2 for x in p if x.framing == "over_shoulder")
     assert not any(x.framing == "extreme_close" and "walks" in x.action for x in p)
+
+
+def test_the_grammar_has_no_way_to_write_code():
+    ch = next(x for x in gbnf(dict(type="string", minLength=3, maxLength=9)).splitlines() if x.startswith("ch "))
+    assert all(x in ch.split("]")[1] + ch.split("]")[2] for x in "_=") and '", "' in ch  # snake_case and 'to'='Ravi' cannot be written
+
+
+def test_a_dress_has_no_trousers_and_the_job_shows():
+    from swarm.lore import describe
+    assert describe(person("Ara", "she", "ally") | {"top": "wool dress", "badge": "ticket punch"})["outfit"] == "black wool dress, white sneakers, ticket punch"
+
+
+def page_plan():
+    return plan(["The tea room"]) | {"beats": {x: dict(event=e, place="The tea room", mood="night") for x, e in zip(structure(5, 1, False), ["Asha hides the green plant.", "Ravi drops a brass key."])}}
+
+
+def test_a_page_keeps_to_the_people_it_needs(lore):
+    f = Fake(page_plan(), scene(5))
+    write_segment(f, lore.brief(1, "Asha hides the plant from Ravi"), 5, 1)
+    assert "only Asha and Ravi" in f.asked[0] and "HERE: only Asha and Ravi." in f.asked[1]
+
+
+def test_somebody_must_ask_about_the_strange_thing(lore):
+    f = Fake(page_plan(), scene(5))
+    write_segment(f, lore.brief(1, "The same plant returns every morning"), 5, 1)
+    assert "must be a question to Ravi about this: The same plant returns" in f.asked[2] or "must be a question to Asha about this: The same plant returns" in f.asked[2]
+
+
+def test_the_dead_one_and_the_new_shape_are_nobody_else():
+    from swarm.storyboard import with_names
+    b = dict(cast=["a: Jo, he, protagonist. Clockmaker, curious. Wants x"])
+    assert with_names("The clockmaker of an island is found dead", b, {"a": "Jo"}) == "The clockmaker of an island is found dead"
+    assert with_names("The clockmaker's apprentice opens it", b, {"a": "Jo"}) == "The clockmaker's apprentice opens it" and "clockmaker Jo" in with_names("The clockmaker opens it", b, {"a": "Jo"})
+    assert [p["who"] for p in people(Fake(who([("clumsy wizard", "she", ""), ("a goose", "he", ""), ("the king", "he", "")])), "A clumsy wizard turns the king into a goose")] == ["clumsy wizard", "the king"]
+
+
+def test_the_painters_text_model_writes_when_it_is_there(tmp_path, monkeypatch):
+    from swarm import storyboard
+    monkeypatch.setattr(storyboard, "MODELS", tmp_path)
+    assert Writer("qwen3.5-2b").path.name == "Qwen3.5-2B-Q4_K_M.gguf"
+    (tmp_path / "painter").mkdir()
+    (tmp_path / "painter/Qwen3-4B-Q4_K_M.gguf").touch()
+    assert Writer("qwen3.5-2b").path.parent.name == "painter" and Writer("none").kind == "template"
