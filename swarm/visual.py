@@ -115,12 +115,61 @@ SHOT = {"wide": "Wide establishing shot: full bodies, small in the frame, a lot 
 ANGLE = {"eye": "", "low": "Seen from a low angle, looking up.", "high": "Seen from a high angle, looking down.", "dutch": "Strongly tilted camera, the horizon runs diagonally."}
 
 
+SAME = .70  # likeness on our own panels: the same person 0.72 to 0.80, different people 0.12 to 0.66
+
+
+class Eyes:
+    """Two small models on the processor: one finds drawn faces, one tells how alike two drawn people are."""
+
+    def __init__(self):
+        self.s, self.lock = {}, threading.Lock()
+
+    def run(self, name: str, x: np.ndarray) -> np.ndarray:
+        import onnxruntime as ort
+        with self.lock:
+            if name not in self.s:
+                f = MODELS / "face" / f"{name}.onnx"
+                if not f.is_file():
+                    raise FileNotFoundError("the face models are missing: run `bear setup`")
+                self.s[name] = ort.InferenceSession(str(f), providers=["CPUExecutionProvider"])
+        return self.s[name].run(None, {self.s[name].get_inputs()[0].name: x})[0][0]
+
+    def faces(self, im: np.ndarray, sure: float = .4) -> list[list[float]]:
+        h, w = im.shape[:2]
+        W, H = (max(32, round(n * 640 / max(h, w) / 32) * 32) for n in (w, h))
+        o = self.run("face_detect", cv2.resize(im, (W, H), interpolation=cv2.INTER_AREA)[..., ::-1].transpose(2, 0, 1)[None].astype(np.float32) / 255).T
+        o = o[o[:, 4] > sure]
+        b = [[float(x - bw / 2), float(y - bh / 2), float(bw), float(bh)] for x, y, bw, bh in o[:, :4]]
+        keep = [b[i] for i in cv2.dnn.NMSBoxes(b, o[:, 4].tolist(), sure, .6)]
+        return sorted([[round(float(np.clip(v, 0, 1)), 4) for v in (x / W, y / H, (x + bw) / W, (y + bh) / H)] for x, y, bw, bh in keep], key=lambda f: (f[0] - f[2]) * (f[3] - f[1]))
+
+    def person(self, im: np.ndarray, box: list[float]) -> np.ndarray:
+        h, w = im.shape[:2]
+        d = max((box[2] - box[0]) * w, (box[3] - box[1]) * h) * .9
+        cx, cy = (box[0] + box[2]) / 2 * w, (box[1] + box[3]) / 2 * h
+        c = im[max(0, int(cy - d)):int(cy + d), max(0, int(cx - d)):int(cx + d)]
+        v = self.run("likeness", (cv2.resize(c, (384, 384), interpolation=cv2.INTER_AREA)[..., ::-1].transpose(2, 0, 1)[None].astype(np.float32) / 255 - .5) / .5)
+        return v / (np.linalg.norm(v) or 1)
+
+    def match(self, im: np.ndarray, cards: list[np.ndarray]) -> tuple[list, list]:
+        """Which face belongs to which character, in the order of the cast, and how alike each one is."""
+        found = self.faces(im)[:4]
+        want = [self.person(c, f[0]) if (f := self.faces(c)) else None for c in cards]
+        seen = [self.person(im, b) for b in found]
+        boxes, like = [None] * len(cards), [None] * len(cards)
+        pairs = sorted(((float(a @ b) if a is not None else 0., i, k) for i, a in enumerate(want) for k, b in enumerate(seen)), reverse=True)
+        for x, i, k in pairs:
+            if boxes[i] is None and found[k] not in boxes:
+                boxes[i], like[i] = found[k], round(x, 3)
+        return boxes, like
+
+
 class Artist:
     """One reference drawing per character, made once per series. Every panel is painted from it, so the person stays the same."""
     name = "painted"
 
     def __init__(self, folder: Path, side: int = 1024):
-        self.cards, self.side, self.lock = Path(folder), side, threading.Lock()
+        self.cards, self.side, self.lock, self.eyes = Path(folder), side, threading.Lock(), Eyes()
 
     def card(self, c: CharacterSheet) -> np.ndarray:
         f = self.cards / f"{c.id}.png"
@@ -139,14 +188,49 @@ class Artist:
         return (f"One full-frame panel of a Korean action manhwa. {SHOT[p.framing]}. {ANGLE[p.angle]} {n} {people} What happens: {p.action or 'a tense silence'}. "
                 f"Place: {p.place}, in {world}. Lighting: {st['light'].get(p.mood, p.mood)}. {st['face'] + ' ' if cast and p.framing not in ('wide', 'action') else ''}{st['look']} {st['avoid']}")
 
-    def draw(self, p: PanelBlueprint, w: int, h: int, out: Path, sheets: dict, world: str = "", seed: int | None = None) -> dict:
+    def draw(self, p: PanelBlueprint, w: int, h: int, out: Path, sheets: dict, world: str = "") -> dict:
+        """Paint, then measure: the right number of faces, and each one is the right person. A miss is painted once more, and the better one kept."""
         out.mkdir(parents=True, exist_ok=True)
-        k = self.side / max(w, h)
-        refs = [self.card(sheets[c.id]) for c in p.cast if c.id in sheets]
-        im = PAINTER.paint(self.words(p, sheets, world), round(w * k / 16) * 16, round(h * k / 16) * 16, p.seed if seed is None else seed, refs)
-        g = style().get("grade")
-        write_image(out / "panel.png", grade(im, g, p.seed) if g else im)
-        return {"backend": self.name, "picture": str(out / "panel.png")}
+        k, cast = self.side / max(w, h), [c.id for c in p.cast if c.id in sheets]
+        cards = [self.card(sheets[i]) for i in cast]
+        need = {"close": 1, "medium": len(cast), "over_shoulder": 1}.get(p.framing, 0) if cast else 0
+        best = None
+        for again in range(2):
+            im = PAINTER.paint(self.words(p, sheets, world), round(w * k / 16) * 16, round(h * k / 16) * 16, p.seed + 7919 * again, cards)
+            boxes, like = self.eyes.match(im, cards)
+            wrong = max(0, need - sum(b is not None for b in boxes)) + sum(x < SAME for x in like if x is not None) * bool(need)
+            if best is None or wrong < best[0]:
+                best = (wrong, im, boxes, like)
+            if not wrong:
+                break
+        wrong, im, boxes, like = best
+        H, W = im.shape[:2]
+        for b in boxes if p.framing != "extreme_close" else []:
+            if b and 40 < (b[2] - b[0]) * W < 260:  # a small face gets few pixels, so it is drawn again larger
+                im = self.redraw(im, b, f"Redraw this same face with much finer ink detail. Same person, same expression, same angle, same light. {style()['face']} {style()['avoid']}", 512, p.seed)
+        g, art = style().get("grade"), {"backend": self.name, "faces": boxes, "likeness": like, "picture": str(out / "panel.png")}
+        save = lambda name, x: write_image(out / f"{name}.png", grade(x, g, p.seed) if g else x)
+        save("panel", im)
+        who_speaks = cast.index(p.speaker) if p.line and p.delivery != "thought" and p.speaker in cast else None
+        for name, n, change in (("talk", who_speaks, "the mouth is open, in the middle of a word"), ("blink", 0 if cast and p.framing in ("close", "medium") else None, "both eyes are closed")):
+            if n is not None and boxes[n] and (boxes[n][2] - boxes[n][0]) * W > 60:
+                save(name, self.redraw(im, boxes[n], f"Same picture, same person, same drawing style, but {change}. Change nothing else.", 384, p.seed))
+                art[name] = str(out / f"{name}.png")
+        return {"talk": None, "blink": None} | art
+
+    @staticmethod
+    def redraw(im: np.ndarray, box: list, prompt: str, size: int, seed: int) -> np.ndarray:
+        """Paint one face again from its own crop and lay it back with a soft round edge."""
+        H, W = im.shape[:2]
+        s = min(H, W, int(max((box[2] - box[0]) * W, (box[3] - box[1]) * H) * 1.6))
+        x, y = (int(np.clip((box[i] + box[i + 2]) / 2 * n - s / 2, 0, n - s)) for i, n in ((0, W), (1, H)))
+        crop = im[y:y + s, x:x + s]
+        new = cv2.resize(PAINTER.paint(prompt, size, size, seed, [cv2.resize(crop, (size, size), interpolation=cv2.INTER_CUBIC)]), (s, s), interpolation=cv2.INTER_AREA)
+        r = np.hypot(*np.meshgrid(np.linspace(-1, 1, s), np.linspace(-1, 1, s)))
+        m = np.clip((.9 - r) / .3, 0, 1).astype(np.float32)[..., None]
+        out = im.copy()
+        out[y:y + s, x:x + s] = (crop * (1 - m) + new * m).round().astype(np.uint8)
+        return out
 
     def close(self) -> None:
         PAINTER.stop()
