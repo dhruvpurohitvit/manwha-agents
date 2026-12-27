@@ -23,14 +23,24 @@ bear
 
 ## Use it from the terminal
 ```bash
-bear make "Jin returns to the rooftop to face Min" --panels 24
-bear make "Hana shows them the notebook"      # continues the same series
-bear ideas "deep sea"                         # story ideas from real facts (goes online)
-bear book                                     # PDF, EPUB and a page-turn reader with the video inside
-bear resume                                   # carries on after a stop or crash
+bear make "A night bus driver finds that the same passenger gets on at every stop"   # about a minute of film
+bear make                                      # the next part, from the last moment
+bear make "She was dead all along" --mode page # one page, with your twist
+bear book                                      # print PDF, EPUB and an offline reader, with the film inside
+bear resume                                    # carries on after a stop or crash
+bear bench                                     # makes one real clip and prints this computer's speed and memory
+bear ideas "deep sea"                          # story ideas from real facts (goes online)
 bear clone me my_voice.wav --speaker "My name" --i-have-permission
-bear make "Jin tells the truth" --voice '*=me' # your voice plays every role
 ```
+| `--mode` | Makes |
+|---|---|
+| `page` | 5 panels |
+| `clip` | 22 panels, about a minute |
+| `chapter` | 6 parts, 132 panels, 30 to 60 book pages |
+| `arc` | 33 parts, about 30 minutes |
+
+Any size can follow any other in the same series: people, voices and memory carry over. Give each series its own folder with `--project projects/name`.
+
 Clone only your own voice, or one you have permission to use. Voices stay on your computer.
 
 ## What you get
@@ -38,11 +48,17 @@ Clone only your own voice, or one you have permission to use. Voices stay on you
 
 Every clip opens in the middle of trouble, raises a question, overturns something you believed and stops on a cliffhanger. Later clips answer an older question first. Short clips use fewer of these parts.
 
+## From an AI assistant
+[SKILL.md](SKILL.md) teaches Claude Code and other agents to use Bear. `bear mcp` offers the same as tools:
+```bash
+claude mcp add bear -- bear mcp
+```
+
 ## How it works
 Seven small workers share one SQLite board. See [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Honest limits
-- Every new story gets its own two to five people, clothes, voices and world, built on five 3D bodies and seven places. The painter changes how they look; the body shapes repeat. Somebody you name in a later clip joins the cast.
+- Every person, outfit and place is invented for the story and painted in 2D. Each person gets one reference drawing, and every panel is painted from it. A panel with a wrong face is painted once more, and the better one is kept, so small differences remain. Faces in far shots are too small to check.
 - The painter has been tested on a processor only. Speed and memory on real graphics cards are not measured yet.
 - Dialogue comes from a small 2B model: usually on topic, sometimes plain or odd. Read it before you publish.
 - Full-page pictures in the book print at well under 300 dpi.
