@@ -1,0 +1,176 @@
+{
+ "segment": 2,
+ "title": "Part 2",
+ "video": "projects/proof/clips/s0002/picture.mp4",
+ "audio": "projects/proof/clips/s0002/mix.wav",
+ "frames": 270,
+ "fps": 30,
+ "width": 1280,
+ "height": 720,
+ "panels": [
+  {
+   "index": 0,
+   "seconds": 1.3,
+   "framing": "extreme_close",
+   "angle": "high",
+   "camera": "dolly_in",
+   "place": "Sora's living room. A grand piano and a window with a view of Seoul",
+   "action": "Sora finds the first draft of the song in his coat",
+   "mood": "dusk",
+   "cast": [
+    {
+     "id": "sora",
+     "emotion": "sad"
+    }
+   ],
+   "speaker": null,
+   "line": "",
+   "delivery": "whisper",
+   "sfx": "none",
+   "noise": "",
+   "peak": false,
+   "seed": 102000
+  },
+  {
+   "index": 1,
+   "seconds": 2.59,
+   "framing": "medium",
+   "angle": "eye",
+   "camera": "pan_right",
+   "place": "Sora's living room. A grand piano and a window with a view of Seoul",
+   "action": "Ji-ho stands frozen, eyes locked on the sheet music in Sora's hands",
+   "mood": "dusk",
+   "cast": [
+    {
+     "id": "jiho",
+     "emotion": "shocked"
+    },
+    {
+     "id": "sora",
+     "emotion": "sad"
+    }
+   ],
+   "speaker": "jiho",
+   "line": "Why do you have my song?",
+   "delivery": "speech",
+   "sfx": "none",
+   "noise": "",
+   "peak": false,
+   "seed": 102001
+  },
+  {
+   "index": 2,
+   "seconds": 1.91,
+   "framing": "medium",
+   "angle": "low",
+   "camera": "dolly_in",
+   "place": "Sora's living room. A grand piano and a window with a view of Seoul",
+   "action": "Sora turns away, staring out the window at Seoul as if it's the real problem",
+   "mood": "dusk",
+   "cast": [
+    {
+     "id": "sora",
+     "emotion": "angry"
+    }
+   ],
+   "speaker": "sora",
+   "line": "You don't belong here.",
+   "delivery": "speech",
+   "sfx": "none",
+   "noise": "",
+   "peak": false,
+   "seed": 102002
+  },
+  {
+   "index": 3,
+   "seconds": 1.3,
+   "framing": "over_shoulder",
+   "angle": "high",
+   "camera": "pan_left",
+   "place": "Sora's living room. A grand piano and a window with a view of Seoul",
+   "action": "Ji-ho takes a step forward, voice quiet but firm",
+   "mood": "dusk",
+   "cast": [
+    {
+     "id": "jiho",
+     "emotion": "sad"
+    },
+    {
+     "id": "sora",
+     "emotion": "angry"
+    }
+   ],
+   "speaker": null,
+   "line": "",
+   "delivery": "speech",
+   "sfx": "none",
+   "noise": "",
+   "peak": false,
+   "seed": 102003
+  },
+  {
+   "index": 4,
+   "seconds": 1.91,
+   "framing": "close",
+   "angle": "eye",
+   "camera": "dolly_in",
+   "place": "Sora's living room. A grand piano and a window with a view of Seoul",
+   "action": "Sora turns back, eyes wide, as if she can't believe what she's hearing",
+   "mood": "dusk",
+   "cast": [
+    {
+     "id": "sora",
+     "emotion": "shocked"
+    }
+   ],
+   "speaker": "sora",
+   "line": "You... you wrote it?",
+   "delivery": "speech",
+   "sfx": "none",
+   "noise": "",
+   "peak": false,
+   "seed": 102004
+  }
+ ],
+ "checks": [
+  {
+   "panel": 0,
+   "ok": true,
+   "problems": [],
+   "redo": [],
+   "faces": 0
+  },
+  {
+   "panel": 1,
+   "ok": true,
+   "problems": [],
+   "redo": [],
+   "faces": 2,
+   "voice_seconds": 1.67
+  },
+  {
+   "panel": 2,
+   "ok": true,
+   "problems": [],
+   "redo": [],
+   "faces": 1,
+   "voice_seconds": 1.52
+  },
+  {
+   "panel": 3,
+   "ok": true,
+   "problems": [],
+   "redo": [],
+   "faces": 1
+  },
+  {
+   "panel": 4,
+   "ok": true,
+   "problems": [],
+   "redo": [],
+   "faces": 1,
+   "voice_seconds": 1.37
+  }
+ ],
+ "ai_generated": true
+}

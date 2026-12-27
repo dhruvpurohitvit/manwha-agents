@@ -1,0 +1,103 @@
+{
+ "segment": 1,
+ "series": {
+  "title": "The Song in the Piano",
+  "logline": "A broke piano tuner discovers he's the hidden genius behind a famous violinist's most popular song, forcing him to confront his own talent and the secrets of a lovehe's",
+  "genre": "romance",
+  "world": "Present-day Seoul",
+  "today": "yes",
+  "notes": "Romance and secrets in Seoul. Ji-ho, 24, a broke piano tuner with long black hair, always polite. Sora, 26, a rich violinist with short red hair, sharp tongue. She does not know that he wrote her most famous song."
+ },
+ "handoff": {
+  "segment": 1,
+  "summary": "Ji-ho is in Sora's house, tuning the piano. Sora plays her most famous song. Ji-ho is frozen by the music.",
+  "place": "Sora's living room. A grand piano and a window with a view of Seoul",
+  "mood": "dusk",
+  "present": [
+   "jiho",
+   "sora"
+  ],
+  "last_line": "I hear it in my dreams.",
+  "open_threads": [
+   "Who is the real author of Sora's most famous song?",
+   "Why does Ji-ho feel so frozen when he hears it?"
+  ],
+  "answered": "",
+  "question": "Why does Sora play the song so perfectly?"
+ },
+ "characters": [
+  {
+   "id": "jiho",
+   "name": "Ji-ho",
+   "role": "protagonist",
+   "voice": "deep_lead",
+   "look": "a 24-year-old man, slim build, Korean, long straight black hair",
+   "body": "slim build",
+   "face": "Square face, green eyes, small nose, a scar on the left cheek",
+   "outfit": "black plain shirt, black pants, black leather shoes, a small piano tuning tool hung around",
+   "traits": [
+    "the song",
+    "proud"
+   ],
+   "gender": "he",
+   "want": "To be recognized for his music",
+   "talks": "Short, polite sentences with a hint of sadness"
+  },
+  {
+   "id": "sora",
+   "name": "Sora",
+   "role": "antagonist",
+   "voice": "older_woman",
+   "look": "a 26-year-old woman, slim build, Korean, short red hair",
+   "body": "slim build",
+   "face": "Round face, blue eyes, large nose, a silver ring on her left ear",
+   "outfit": "white plain blouse, charcoal pants, black leather shoes, a silver violin case",
+   "traits": [
+    "the piano",
+    "cruel"
+   ],
+   "gender": "she",
+   "want": "To keep her secrets and maintain her image",
+   "talks": "Short, sharp sentences with a cold edge"
+  },
+  {
+   "id": "minho",
+   "name": "Minho",
+   "role": "ally",
+   "voice": "energetic_sidekick",
+   "look": "a 28-year-old man, average build, Korean, short dark brown hair",
+   "body": "average build",
+   "face": "Square face, brown eyes, small nose, a tattoo on his wrist",
+   "outfit": "mustard yellow plain shirt, navy blue pants, black leather shoes, a small notebook",
+   "traits": [
+    "Secrets",
+    "curious"
+   ],
+   "gender": "he",
+   "want": "To help Ji-ho find the truth",
+   "talks": "Long, thoughtful sentences with a hint of concern"
+  }
+ ],
+ "facts": [
+  {
+   "subject": "jiho",
+   "predicate": "knows",
+   "object": "That sora's song is the same one he heard in his dreams",
+   "since": 2,
+   "until": null
+  },
+  {
+   "subject": "jiho",
+   "predicate": "has",
+   "object": "A piano",
+   "since": 2,
+   "until": null
+  }
+ ],
+ "open": [
+  "Who is the real author of Sora's most famous song?",
+  "Why does Ji-ho feel so frozen when he hears it?",
+  "Why does Sora play the song so perfectly?"
+ ],
+ "answered": []
+}

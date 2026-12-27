@@ -1,0 +1,181 @@
+{
+ "segment": 1,
+ "title": "Part 1",
+ "video": "projects/proof/clips/s0001/picture.mp4",
+ "audio": "projects/proof/clips/s0001/mix.wav",
+ "frames": 358,
+ "fps": 30,
+ "width": 1280,
+ "height": 720,
+ "panels": [
+  {
+   "index": 0,
+   "seconds": 1.9,
+   "framing": "wide",
+   "angle": "low",
+   "camera": "dolly_out",
+   "place": "Sora's living room. A grand piano and a window with a view of Seoul",
+   "action": "Ji-ho tunes the piano in Sora's house",
+   "mood": "dusk",
+   "cast": [
+    {
+     "id": "jiho",
+     "emotion": "sad"
+    },
+    {
+     "id": "sora",
+     "emotion": "calm"
+    }
+   ],
+   "speaker": null,
+   "line": "",
+   "delivery": "speech",
+   "sfx": "wind",
+   "noise": "",
+   "peak": false,
+   "seed": 101000
+  },
+  {
+   "index": 1,
+   "seconds": 1.91,
+   "framing": "over_shoulder",
+   "angle": "eye",
+   "camera": "pan_right",
+   "place": "Sora's living room. A grand piano and a window with a view of Seoul",
+   "action": "Sora leans against the piano, cold",
+   "mood": "dusk",
+   "cast": [
+    {
+     "id": "sora",
+     "emotion": "calm"
+    },
+    {
+     "id": "jiho",
+     "emotion": "sad"
+    }
+   ],
+   "speaker": "sora",
+   "line": "I don't need fixing.",
+   "delivery": "speech",
+   "sfx": "none",
+   "noise": "",
+   "peak": false,
+   "seed": 101001
+  },
+  {
+   "index": 2,
+   "seconds": 1.91,
+   "framing": "extreme_close",
+   "angle": "high",
+   "camera": "dolly_in",
+   "place": "Sora's living room. A grand piano and a window with a view of Seoul",
+   "action": "Ji-ho stares at the keys, avoiding her eyes",
+   "mood": "dusk",
+   "cast": [
+    {
+     "id": "jiho",
+     "emotion": "sad"
+    }
+   ],
+   "speaker": "jiho",
+   "line": "The song... it's mine.",
+   "delivery": "whisper",
+   "sfx": "none",
+   "noise": "",
+   "peak": false,
+   "seed": 101002
+  },
+  {
+   "index": 3,
+   "seconds": 2.93,
+   "framing": "wide",
+   "angle": "low",
+   "camera": "dolly_out",
+   "place": "Sora's living room. A grand piano and a window with a view of Seoul",
+   "action": "Sora plays the song and Ji-ho freezes",
+   "mood": "dusk",
+   "cast": [
+    {
+     "id": "sora",
+     "emotion": "calm"
+    },
+    {
+     "id": "jiho",
+     "emotion": "calm"
+    }
+   ],
+   "speaker": "sora",
+   "line": "You don't know what you're talking about.",
+   "delivery": "speech",
+   "sfx": "wind",
+   "noise": "",
+   "peak": false,
+   "seed": 101003
+  },
+  {
+   "index": 4,
+   "seconds": 2.59,
+   "framing": "close",
+   "angle": "eye",
+   "camera": "dutch_tilt",
+   "place": "Sora's living room. A grand piano and a window with a view of Seoul",
+   "action": "Ji-ho freezes, eyes on her hands as she plays the next note",
+   "mood": "dusk",
+   "cast": [
+    {
+     "id": "jiho",
+     "emotion": "shocked"
+    }
+   ],
+   "speaker": "jiho",
+   "line": "I hear it in my dreams.",
+   "delivery": "speech",
+   "sfx": "none",
+   "noise": "",
+   "peak": false,
+   "seed": 101004
+  }
+ ],
+ "checks": [
+  {
+   "panel": 0,
+   "ok": true,
+   "problems": [],
+   "redo": [],
+   "faces": 2
+  },
+  {
+   "panel": 1,
+   "ok": true,
+   "problems": [],
+   "redo": [],
+   "faces": 1,
+   "voice_seconds": 1.61
+  },
+  {
+   "panel": 2,
+   "ok": true,
+   "problems": [],
+   "redo": [],
+   "faces": 0,
+   "voice_seconds": 2.09
+  },
+  {
+   "panel": 3,
+   "ok": true,
+   "problems": [],
+   "redo": [],
+   "faces": 2,
+   "voice_seconds": 2.24
+  },
+  {
+   "panel": 4,
+   "ok": true,
+   "problems": [],
+   "redo": [],
+   "faces": 1,
+   "voice_seconds": 1.81
+  }
+ ],
+ "ai_generated": true
+}
