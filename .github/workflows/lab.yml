@@ -1,0 +1,62 @@
+name: studio-lab
+on: [push]
+permissions: {contents: read}
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install as an ordinary user, in Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory -Force C:\lab | Out-Null
+          git archive --format=zip --prefix=bear/ -o C:\lab\src.zip HEAD
+          Copy-Item install.ps1 C:\lab
+          @'
+          $env:BEAR_SOURCE = 'C:\lab\src.zip'; $env:BEAR_NO_MODELS = 1; $env:BEAR_NO_OPEN = 1
+          $me = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
+          "user $env:USERNAME, administrator: $($me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)), PowerShell $($PSVersionTable.PSVersion)"
+          "before: ffmpeg $([bool](Get-Command ffmpeg -ErrorAction SilentlyContinue)) uv $([bool](Get-Command uv -ErrorAction SilentlyContinue))"
+          try { foreach ($n in 1, 2) { $t = Get-Date; Get-Content -Raw C:\lab\install.ps1 | Invoke-Expression; "INSTALL $n took $([int]((Get-Date) - $t).TotalSeconds) s" } } catch { "FAILED $_ $($_.ScriptStackTrace)"; exit 1 }
+          $app = "$env:LOCALAPPDATA\Bear\app"; Set-Location $app
+          & "$env:LOCALAPPDATA\Bear\bear.cmd" doctor
+          "shortcut: $(Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Bear.lnk")  user path: $([Environment]::GetEnvironmentVariable('Path','User'))"
+          uv sync -q --locked --no-install-project --python 3.12; $env:Path = "$env:LOCALAPPDATA\Bear\ffmpeg\bin;$env:Path"
+          .venv\Scripts\python.exe -m pytest -q tests\test_api.py; "PYTEST exit $LASTEXITCODE"; $bad = $LASTEXITCODE
+          $p = Start-Process "$env:LOCALAPPDATA\Bear\bear.cmd" 'studio --no-browser --port 8799' -PassThru -WindowStyle Hidden
+          $ok = $false; foreach ($i in 1..40) { Start-Sleep 1; try { $r = Invoke-WebRequest http://127.0.0.1:8799/ -UseBasicParsing; $ok = $r.StatusCode -eq 200; break } catch {} }
+          "STUDIO opens: $ok"; (Invoke-WebRequest http://127.0.0.1:8799/api/status -UseBasicParsing).Content
+          taskkill /T /F /PID $p.Id | Out-Null
+          if ($bad -or -not $ok) { exit 1 }
+          "ALL GOOD"
+          '@ | Set-Content C:\lab\go.ps1
+          $pw = ConvertTo-SecureString ('Aa1!' + [guid]::NewGuid()) -AsPlainText -Force
+          New-LocalUser plain -Password $pw | Out-Null; Add-LocalGroupMember Users plain -ErrorAction SilentlyContinue
+          icacls C:\lab /grant 'plain:(OI)(CI)F' | Out-Null
+          $c = New-Object Management.Automation.PSCredential('plain', $pw)
+          $p = Start-Process powershell '-NoProfile -ExecutionPolicy Bypass -File C:\lab\go.ps1' -Credential $c -LoadUserProfile -WorkingDirectory C:\lab -PassThru -RedirectStandardOutput C:\lab\out.txt -RedirectStandardError C:\lab\err.txt
+          $p.WaitForExit(1200000) | Out-Null
+          Get-Content C:\lab\out.txt; Get-Content C:\lab\err.txt | Select-Object -Last 40
+          Write-Host ('::notice title=windows::' + (((Get-Content C:\lab\out.txt) + '--- errors' + (Get-Content C:\lab\err.txt | Select-Object -Last 25)) -join '%0A'))
+          if (-not (Select-String 'ALL GOOD' C:\lab\out.txt -Quiet)) { exit 1 }
+  unix:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, macos-15, macos-26]}}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: command -v ffmpeg || { [ "$RUNNER_OS" = macOS ] || { sudo apt-get update -q >/dev/null; sudo apt-get install -yq ffmpeg >/dev/null; }; }
+      - run: |
+          exec > >(tee /tmp/log.txt) 2>&1
+          git archive --format=tar.gz --prefix=bear/ -o /tmp/b.tgz HEAD
+          cat install.sh | BEAR_SOURCE=/tmp/b.tgz BEAR_NO_MODELS=1 BEAR_NO_OPEN=1 bash
+          export PATH="$HOME/.local/bin:$PATH"; cd ~/.bear/app; bear doctor | head -4
+          uv sync -q --locked --no-install-project --managed-python --python 3.12; .venv/bin/python -m pytest -q tests/test_api.py; echo PYTEST ok
+          uvx -q --from "git+file://$GITHUB_WORKSPACE@$GITHUB_SHA" bear setup --check && echo UVX ok
+      - if: runner.os == 'macOS'
+        run: |
+          curl -sL -o s.zip https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1307-0a45f1e/sd-master-0a45f1e-bin-Darwin-macOS-26.7.3-arm64.zip
+          unzip -q s.zip -d sd; f=$(find sd -name sd-server); exec > >(tee -a /tmp/log.txt) 2>&1; chmod +x $f; otool -l $f | grep -A3 LC_BUILD_VERSION; $f --help | head -4 && echo MACSERVER ok
+      - if: always()
+        run: echo "::notice title=${{ matrix.os }}::$(tail -60 /tmp/log.txt | tr -d '\r' | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
