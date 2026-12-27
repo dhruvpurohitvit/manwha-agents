@@ -1,0 +1,19 @@
+name: story-lab
+on: {push: {branches: [story-lab]}}
+permissions: {contents: read}
+jobs:
+  story:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    strategy: {fail-fast: false, matrix: {n: [0, 1, 2, 3, 4, 5, 6], v: [q3]}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --frozen --python 3.12 || uv sync --python 3.12
+      - run: .venv/bin/python -m swarm setup
+      - run: |
+          case ${{ matrix.v }} in
+            4b) curl -sSLf -o /tmp/big.gguf https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q4_K_M.gguf;;
+            q3) curl -sSLf -o /tmp/big.gguf https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf;;
+          esac
+      - run: PYTHONPATH=. .venv/bin/python -u tmplab/run.py ${{ matrix.n }} ${{ matrix.v }}
