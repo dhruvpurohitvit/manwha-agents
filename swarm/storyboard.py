@@ -120,7 +120,7 @@ def people(w: Writer, text: str) -> list[dict]:
     names = list(dict.fromkeys(re.findall(r"\b[A-Z][^\W\d_]+(?: [A-Z][^\W\d_]+)*", text)))[:12]
     names = [n for n in names if n.lower() not in PLAIN]
     who = dict(who=_text(3, 60), gender={"enum": ["he", "she"]})
-    got = w.ask(f"TEXT: {text}\n\nnames: what each word is in TEXT. A robot or an animal with a name is a character. who: their work or family tie in TEXT, in at most 8 words. gender: read words like her, his, sister, husband. "
+    got = w.ask(f"TEXT: {text}\n\nnames: what each word is in TEXT. A robot or an animal with a name is a character. who: the words TEXT uses for them, not their name. gender: read words like her, his, sister, husband. "
                 "others: every other person or animal in TEXT who is not in names, the main one first, each one alone. dead: a body that does nothing. name: only if TEXT gives one, else empty. Add nobody.",
                 _obj(names=_obj(**{n: _obj(**{"is": {"enum": ["character", "place", "other word"]}}, **who) for n in names}),
                      others={"type": "array", "items": _obj(**who, state={"enum": ["alive", "dead"]}, name={"type": "string", "maxLength": 20}), "minItems": max(0, 2 - len(names)), "maxItems": 4}), 7, 60 * len(names) + 260, .1)
