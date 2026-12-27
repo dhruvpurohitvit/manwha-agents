@@ -27,7 +27,7 @@ def whole(t: str, limit: int) -> str:
     t = t.strip()
     if len(t) >= limit - 1:
         t = re.split(r"[,.;](?!.*[,.;])", t)[0] if re.search(r"[,.;]", t[12:]) else t.rsplit(" ", 1)[0]
-    return re.sub(r"( (and|or|with|a|an|the|of|to|in|for|on|her|his|their))+$", "", t.strip(" ,.;-"))
+    return re.sub(r"( (and|or|with|a|an|the|of|to|in|for|on|by|from|at|as|her|his|their))+$", "", t.strip(" ,.;-"))
 
 
 def describe(c: dict) -> str:
@@ -143,7 +143,7 @@ class Lore:
         model = free(BODIES[c["gender"]][::1 if age == "adult" else -1], {x.model for x in cast})  # the last bodies wear a school uniform
         twins = sum(x.model == model for x in cast)
         first = "older_man" if c["gender"] == "he" and c["age"] == "old" else VOICES[c["gender"], c["role"]]
-        return CharacterSheet(id=cid, name=name, gender=c["gender"], role=c["role"], traits=[whole(c["job"], 45), c["trait"]], want=whole(c["wants"], 70), talks=c["talks"],
+        return CharacterSheet(id=cid, name=name, gender=c["gender"], role=c["role"], traits=[whole(c["job"], 60), c["trait"]], want=whole(c["wants"], 70), talks=c["talks"],
                               voice=free([first] + [v for (g, _), v in VOICES.items() if g == c["gender"] and v != first] + ["neutral_protagonist"] * (c["gender"] == "he"), {x.voice for x in cast}),
                               model=model,
                               outfit=wears if worn else f"{wears}, {c['top']}", look=describe(c), tint={"hair": HAIR[c["hair"]], "top": TOP[worn or c["top"]]} | {"age": age} | ({"height": str(round(1 - .06 * twins, 2))} if twins else {}))

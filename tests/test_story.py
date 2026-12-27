@@ -4,7 +4,7 @@ from swarm import ROOT
 from swarm.blackboard import Blackboard
 from swarm.lore import Lore
 from swarm.schemas import Fact, StoryStateHandoff
-from swarm.storyboard import Writer, beats_schema, extract, finish_panel, gbnf, people, shown, stage, structure, tell, write_segment
+from swarm.storyboard import Writer, alike, beats_schema, extract, finish_panel, gbnf, people, shown, stage, structure, tell, write_segment
 
 QUIET = {"facts": [], "answered": [], "question": ""}
 
@@ -38,7 +38,7 @@ def who(others=(), **names):
 def plan(places, segment=1):
     parts = structure(12 if len(places) == 4 else 6, segment, segment > 1)
     say = ["Asha hides the green plant quickly.", "Ravi drops a brass key loudly.", "Bose shouts about missing money.", "Someone burns every old letter."]
-    return dict(answer="The boss lost his garden.", beats={x: dict(event=e, place=p, stage="alley", mood="night") for x, e, p in zip(parts, say, places)}, question="Who has it", summary="Asha hides it.")
+    return dict(answer="The boss lost his garden.", beats={x: dict(event=e, place=p, stage="alley", mood="night") for x, e, p in zip(parts, say, places)}, believed="The plant is safe.", truth="Ravi already took it.", question="Who has it", summary="Asha hides it.")
 
 
 WHO = who([("A clerk", "she", "")])
@@ -120,7 +120,7 @@ def test_dead_people_stay_out_and_comedy_has_no_punch(lore):
     lore.add_fact(Fact(subject="ravi", predicate="status", object="dead", since=2))
     P = lambda a, l="": dict(actor=a, feels="calm", pose="stand", line=l)
     head = plan(["The tea room", "The road", "The tea room"], 2)
-    w = Fake(head, *[dict(panels=[P("asha", f"Where is it {i}?"), P("bose", f"Not here {i}.")]) for i in range(3)])
+    w = Fake(head, dict(panels=[P(*x) for i in range(3) for x in (("asha", f"Where is it {i}?"), ("bose", f"Not here {i}."))]))
     panels, _, _ = write_segment(w, lore.brief(2, "The key"), 6, 1)
     assert not any(c.id == "ravi" for p in panels for c in p.cast) and not any(p.framing == "clash" for p in panels)
 
@@ -176,7 +176,7 @@ def test_cut_text_ends_at_a_whole_part():
 
 
 def test_an_answer_that_copies_the_instructions_is_asked_again(monkeypatch):
-    out = [dict(line="Lines form one conversation. Each answers Asha."), dict(line="Pick a small brass key now."), dict(line="Asha hides the plant from Ravi.")]
+    out = [dict(line="Lines name real things from this story, Asha."), dict(line="Pick a small brass key now."), dict(line="Asha hides the plant from Ravi.")]
     monkeypatch.setattr(Writer, "_ask", lambda self, *a: out.pop(0))
     w = Writer("none")
     assert w.ask("STORY: Asha hides the plant from Ravi\n\nPick a small brass key", {}, 1, 9)["line"].startswith("Asha") and not out  # story words are fine
@@ -184,7 +184,7 @@ def test_an_answer_that_copies_the_instructions_is_asked_again(monkeypatch):
 
 def test_a_clip_does_not_stay_in_one_set_or_all_red(lore):
     P = dict(actor="asha", feels="angry", pose="stand")
-    f = Fake(plan(["Noodle kitchen"] * 4), plan(["Noodle kitchen", "The kitchen", "Harbour road", "The kitchen"]), *[dict(panels=[{**P, "line": f"Line {i} {k}."} for i in range(3)]) for k in "abcd"])
+    f = Fake(plan(["Noodle kitchen"] * 4), plan(["Noodle kitchen", "The kitchen", "Harbour road", "The kitchen"]), dict(panels=[{**P, "to": "Ravi", "line": f"Line {i} {k}."} for k in "abcd" for i in range(3)]))
     brief = lore.brief(1, "Asha hides the plant")
     brief["series"]["genre"] = "action"
     panels, h, st = write_segment(f, brief, 12, 1)
@@ -200,7 +200,7 @@ def test_every_later_clip_pays_an_old_question_and_is_built_differently(lore):
             assert parts[0] == "hook" and parts[-1] == "cliff" and len(parts) * 2 <= n + 1 and (n < 12 or k == 1 or "payoff" in parts)
     assert len({tuple(structure(24, k, True)) for k in range(3)}) == 3
     lore.save_handoff(StoryStateHandoff(segment=1, summary="Asha hid it."))
-    f = Fake(plan(["The road", "The kitchen", "The road", "The kitchen"], 2), *[dict(panels=[dict(actor="asha", feels="calm", pose="stand", line=f"Line {i} {k}.") for i in range(3)]) for k in "abcd"])
+    f = Fake(plan(["The road", "The kitchen", "The road", "The kitchen"], 2), dict(panels=[dict(actor="asha", feels="calm", pose="stand", line=f"Line {i} {k}.") for k in "abcd" for i in range(3)]))
     old = lore.open_threads()
     _, h, st = write_segment(f, lore.brief(2, "Asha runs"), 12, 1)
     assert h.answered == old[0] and "payoff" in st["parts"] and old[0] in f.asked[0]
@@ -210,3 +210,23 @@ def test_people_and_places_follow_the_users_words():
     got = people(Fake(who([("a critic", "he", "critic"), ("Oskar, a chef", "he", "")], Mei=("character", "he"), Oskar=("character", "he"), Norway=("place", "he"))), "Mei hides her pan from Oskar in Norway, and a critic laughs")
     assert [(x["name"], x["gender"]) for x in got] == [("Mei", "she"), ("Oskar", "he"), ("", "he")]
     assert stage("The rooftop of the flower shop", "alley") == "rooftop" and stage("Mei's table", "alley") == "alley"
+
+
+def test_a_clip_opens_with_the_users_sentence_and_uses_the_rest(lore):
+    off, on = plan(["The road", "The kitchen"] * 2), plan(["The road", "The kitchen"] * 2)
+    on["beats"]["cliff"]["event"] = "Ravi sells the tractor to Bose."
+    panels = dict(panels=[dict(actor="Asha", to="Mr. Bose", feels="calm", pose="stand", line=f"Line {i} {k}.") for k in "abcd" for i in range(3)])
+    f = Fake(off, on, panels)
+    got, _, st = write_segment(f, lore.brief(1, "Asha waters a plant. Ravi sells the tractor."), 12, 1)
+    assert st["beats"][0] == "Asha waters a plant." and "tractor" in st["beats"][-1] and not f.out
+    assert "Ravi already took it." in f.asked[-1] and {c.id for p in got for c in p.cast} == {"asha", "bose"}  # names in the form, ids in the panels
+
+
+def test_nearly_the_same_line_counts_as_the_same():
+    assert alike("Stop touching that sugar!", "That's it! Stop touching that sugar!") and not alike("Where is the key?", "The key is in my coat.")
+
+
+def test_the_victim_is_not_in_the_cast():
+    f = who([("The clockmaker", "he", ""), ("the apprentice", "she", "")])
+    f["others"][0]["state"], f["others"][1]["state"] = "dead", "alive"
+    assert [p["who"] for p in people(Fake(f), "The clockmaker is found dead by the apprentice")] == ["the apprentice"]
