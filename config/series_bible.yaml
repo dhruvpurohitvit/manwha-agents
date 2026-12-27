@@ -1,13 +1,14 @@
 title: Last Bell
 genre: action
 logline: A bullied student wakes up strong, but the night that changed him has been erased from everyone's memory.
-style: [sharp ink, two-tone shadow, rim light, limited palette]
 characters:
-  - {id: jin, gender: he, want: the truth about the rooftop, talks: 'few words, blunt',  name: Jin,  role: protagonist, model: HairSample_Male,    voice: neutral_protagonist, look: a young Korean man with short black hair, outfit: dark charcoal hoodie, traits: [quiet, stubborn, protective]}
-  - {id: min, gender: he, want: everyone to stay afraid of him, talks: 'mocking, never apologises',  name: Min,  role: antagonist,  model: Sakurada_Fumiriya,  voice: gravelly_antagonist, look: a young Korean man with ash-blond hair, outfit: 'white shirt, navy vest and orange tie', traits: [proud, cruel, scared of losing face]}
-  - {id: hana, gender: she, want: someone to believe her, talks: 'careful, asks questions', name: Hana, role: ally,        model: Sendagaya_Shino,    voice: soft_female, look: a young Korean woman with long dark navy-blue hair, outfit: 'white shirt, navy vest and blue bow tie', traits: [observant, honest]}
+  - {id: jin, name: Jin, gender: he, role: protagonist, voice: neutral_protagonist, want: the truth about the rooftop, talks: 'few words, blunt', traits: [quiet, stubborn, protective],
+     look: 'a 17-year-old Korean boy, short messy jet-black hair', body: 'average height, lean, slightly hunched shoulders', face: 'oval face, dark brown eyes, straight nose, a healing cut on the lower lip', outfit: 'dark charcoal cotton hoodie, black school trousers, worn white sneakers'}
+  - {id: min, name: Min, gender: he, role: antagonist, voice: gravelly_antagonist, want: everyone to stay afraid of him, talks: 'mocking, never apologises', traits: [proud, cruel, scared of losing face],
+     look: 'an 18-year-old Korean boy, ash-blond hair combed back', body: 'tall, broad shoulders, chin always raised', face: 'long face, narrow hazel eyes, sharp nose, a small silver ear stud', outfit: 'white shirt, navy wool vest, loosely tied orange tie, grey trousers'}
+  - {id: hana, name: Hana, gender: she, role: ally, voice: soft_female, want: someone to believe her, talks: 'careful, asks questions', traits: [observant, honest],
+     look: 'a 17-year-old Korean girl, long dark navy-blue hair with straight bangs', body: 'short and slim, upright posture', face: 'round face, large grey eyes, small nose, a mole under the left eye', outfit: 'white shirt, navy wool vest, sky-blue bow tie, pleated navy skirt'}
 world: a modern Korean city
-locations: [rooftop, street, classroom, corridor, alley, forest, bedroom]
 facts:
   - {subject: jin,  predicate: knows,      object: "he was beaten on the rooftop three nights ago", since: 1}
   - {subject: min,  predicate: believes,   object: "Jin should not be able to stand", since: 1}
