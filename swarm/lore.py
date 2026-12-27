@@ -1,21 +1,18 @@
 """Long memory: facts that are true from one clip to another, plus search over everything that happened."""
 from __future__ import annotations
-import hashlib, re, sqlite3
+import hashlib, json, re, sqlite3
+from pathlib import Path
 import numpy as np, sqlite_vec, yaml
 from .blackboard import Blackboard
 from . import ROOT
 from .schemas import CharacterSheet, Fact, StoryStateHandoff
 
 DIM = 384
-BODIES = {"he": ["HairSample_Male", "Sakurada_Fumiriya"], "she": ["Darkness_Shibu", "Sendagaya_Shino", "Sendagaya_Shibu"]}
-HAIR = {"black": "#23222e", "brown": "#6b4430", "blond": "#d8b878", "red": "#a8382c", "silver": "#c3cad8", "blue": "#3f5fa8", "white": "#e9e6ee", "grey": "#8d8f99", "pink": "#d68aa6"}
-TOP = {"black": "#2b2c38", "grey": "#6a7080", "navy": "#33456f", "red": "#a33a3a", "green": "#3f6f55", "white": "#e8e8ec", "purple": "#5c4686", "orange": "#c9722f"}
 VOICES = {("he", "protagonist"): "deep_lead", ("he", "antagonist"): "gravelly_antagonist", ("he", "ally"): "energetic_sidekick", ("she", "protagonist"): "soft_female", ("she", "antagonist"): "older_woman", ("she", "ally"): "bright_female"}
-AGE = ["child", "teenage", "young", "middle-aged", "old"]
-MARK = ["none", "a scar through one eyebrow", "round glasses", "freckles", "short beard", "an eye patch", "tired sunken eyes", "a small mole under one eye", "heavy eyebrows", "a crooked nose"]
 SPARE = {"he": ["Doyun", "Rowan", "Taeho", "Silas"], "she": ["Mira", "Sora", "Elin", "Yuna"]}
 SINGLE = {"status", "injury", "location"}  # one value at a time; the rest can add up
 GONE = ("dead", "missing")
+CARRY_ON = "Continue from the last moment."  # the request of a part that the author said nothing about
 
 
 def words(t: str) -> set[str]:
@@ -27,15 +24,14 @@ def whole(t: str, limit: int) -> str:
     t = t.strip()
     if len(t) >= limit - 1:
         t = re.split(r"[,.;](?!.*[,.;])", t)[0] if re.search(r"[,.;]", t[12:]) else t.rsplit(" ", 1)[0]
-    return re.sub(r"( (and|or|with|a|an|the|of|to|in|for|on|her|his|their))+$", "", t.strip(" ,.;-"))
+    return re.sub(r"( (and|or|with|a|an|the|of|to|in|for|on|by|from|at|as|her|his|their))+$", "", t.strip(" ,.;-"))
 
 
 def describe(c: dict) -> str:
-    """One fixed sentence per character, so every panel is painted from the same words."""
-    young = c["age"] in ("child", "teenage")
-    who = {"he": "boy" if young else "man", "she": "girl" if young else "woman"}[c["gender"]]
-    age = "small" if c["age"] == "child" else c["age"]
-    return f"{'an' if age == 'old' else 'a'} {age} {who} with {c['hair']} hair" + ("" if c["mark"] == "none" else f" and {c['mark']}")
+    """Who this is at a glance. The painter reads the same words in every panel."""
+    human = c["kind"] in ("man", "woman", "boy", "girl")
+    who = f"{c['age']}-year-old {c['kind']}" if human else c["kind"]
+    return f"{'an' if re.match('[aeiou]|8|11-|18-', who) else 'a'} {who}, {c['look']}"
 
 
 def embed(text: str) -> bytes:
@@ -55,7 +51,7 @@ class Lore:
         self.b = board
         self._ext()
         self.con.executescript(f"""
-        CREATE TABLE IF NOT EXISTS characters(id TEXT PRIMARY KEY, sheet TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS characters(id TEXT PRIMARY KEY, sheet TEXT NOT NULL, since INT DEFAULT 1);
         CREATE TABLE IF NOT EXISTS about(k TEXT PRIMARY KEY, v TEXT);
         CREATE TABLE IF NOT EXISTS facts(id INTEGER PRIMARY KEY, subject TEXT, predicate TEXT, object TEXT, since INT, until INT, UNIQUE(subject,predicate,object,since));
         CREATE TABLE IF NOT EXISTS threads(id INTEGER PRIMARY KEY, text TEXT UNIQUE, opened INT, closed INT);
@@ -63,6 +59,9 @@ class Lore:
         CREATE TABLE IF NOT EXISTS memories(id INTEGER PRIMARY KEY, segment INT, text TEXT, UNIQUE(segment,text));
         CREATE VIRTUAL TABLE IF NOT EXISTS memories_fts USING fts5(text, content='memories', content_rowid='id');
         CREATE VIRTUAL TABLE IF NOT EXISTS memories_vec USING vec0(id INTEGER PRIMARY KEY, e float[{DIM}] distance_metric=cosine);""")
+
+        if "since" not in {r[1] for r in self.con.execute("PRAGMA table_info(characters)")}:  # a series made by an older version
+            self.con.execute("ALTER TABLE characters ADD COLUMN since INT DEFAULT 1")
 
     def _ext(self):
         c = self.b.con
@@ -86,7 +85,7 @@ class Lore:
             self.con.execute("INSERT OR IGNORE INTO about VALUES(?,?)", (k, str(d.get(k, ""))))
         for c in d["characters"]:
             s = CharacterSheet(**c)
-            self.con.execute("INSERT OR IGNORE INTO characters VALUES(?,?)", (s.id, s.model_dump_json()))
+            self.con.execute("INSERT OR IGNORE INTO characters(id,sheet) VALUES(?,?)", (s.id, s.model_dump_json()))
         for f in d.get("facts", []):
             self.add_fact(Fact(**f))
         for t in d.get("threads", []):
@@ -113,18 +112,18 @@ class Lore:
         """Somebody the user names for the first time in a later clip gets a face, a voice and a place in the story."""
         cast = list(self.characters().values())
         known = {w for c in cast for w in re.findall(r"\w+", c.name.lower())} | words(" ".join(self.about().values()))
-        if writer.kind == "template" or len(cast) >= 8 or not {w.lower() for w in re.findall(r"\b[^\W\d_a-z]\w+", request)} - known:
+        if writer.kind == "template" or request.strip() == CARRY_ON or len(cast) >= 8 or not {w.lower() for w in re.findall(r"\b[^\W\d_a-z]\w+", request)} - known:
             return []
         from .storyboard import newcomer, people
         new = [p for p in people(writer, request) if p["name"] and not set(re.findall(r"\w+", p["name"].lower())) & known][:8 - len(cast)]
         for p in new:
             cast.append(self.sheet(newcomer(writer, self.brief(segment, request), request, p), cast))
-            self.con.execute("INSERT OR IGNORE INTO characters VALUES(?,?)", (cast[-1].id, cast[-1].model_dump_json()))
+            self.con.execute("INSERT OR IGNORE INTO characters VALUES(?,?,?)", (cast[-1].id, cast[-1].model_dump_json(), segment))
         return [p["name"] for p in new]
 
     @staticmethod
     def sheet(c: dict, cast: list[CharacterSheet]) -> CharacterSheet:
-        """The model's form becomes a character who shares no id, face mark, and if possible no body or voice, with the others."""
+        """The model's form becomes a character who shares no id, and if possible no voice, with the others."""
         ids, free = {x.id for x in cast}, lambda pool, used: next((x for x in pool if x not in used), pool[len(cast) % len(pool)])
         name = c["name"].strip(" ,.;")
         cid = re.sub(r"[^a-z]", "", re.sub(r"^(mr|mrs|ms|dr|miss|sir|lady|lord|captain|professor)\b\.? *", "", name.lower()).split(" ")[0])[:20]
@@ -133,20 +132,10 @@ class Lore:
             cid = name.lower()
         elif len(cid) < 2:  # a name in another alphabet
             cid = "person_" + "abcdefgh"[len(cast)]
-        used = {x.look.split(" and ", 1)[-1] for x in cast}
-        no = used | ({m for m in MARK if "beard" in m} if c["gender"] == "she" or c["age"] in ("child", "teenage") else set())
-        if c["mark"] in no:
-            c["mark"] = next((m for m in MARK if m not in no and m != "none"), "none")
-        wears = whole(c["wears"], 60)
-        worn = next((k for k in re.findall("[a-z]+", wears.lower()) if k in TOP), None)
-        age = {"child": "child", "teenage": "teen"}.get(c["age"], "adult")
-        model = free(BODIES[c["gender"]][::1 if age == "adult" else -1], {x.model for x in cast})  # the last bodies wear a school uniform
-        twins = sum(x.model == model for x in cast)
-        first = "older_man" if c["gender"] == "he" and c["age"] == "old" else VOICES[c["gender"], c["role"]]
-        return CharacterSheet(id=cid, name=name, gender=c["gender"], role=c["role"], traits=[whole(c["job"], 45), c["trait"]], want=whole(c["wants"], 70), talks=c["talks"],
+        first = ("older_man" if c["gender"] == "he" else "older_woman") if c["age"] >= 60 else VOICES[c["gender"], c["role"]]
+        return CharacterSheet(id=cid, name=name, gender=c["gender"], role=c["role"], traits=[whole(c["job"], 60), c["trait"]], want=whole(c["wants"], 70), talks=whole(c["talks"], 80),
                               voice=free([first] + [v for (g, _), v in VOICES.items() if g == c["gender"] and v != first] + ["neutral_protagonist"] * (c["gender"] == "he"), {x.voice for x in cast}),
-                              model=model,
-                              outfit=wears if worn else f"{wears}, {c['top']}", look=describe(c), tint={"hair": HAIR[c["hair"]], "top": TOP[worn or c["top"]]} | {"age": age} | ({"height": str(round(1 - .06 * twins, 2))} if twins else {}))
+                              look=describe(c | {"look": whole(c["look"], 80)}), body=whole(c["body"], 70), face=whole(c["face"], 90), outfit=whole(c["outfit"], 110))
 
     def learn(self, segment: int, news: dict) -> list[str]:
         """Code decides what becomes true. A death counts from the next clip, because this one shows it."""
@@ -183,7 +172,7 @@ class Lore:
                 self.con.execute("UPDATE facts SET until=? WHERE subject=? AND predicate='status' AND until IS NULL", (segment - 1, i))
 
     def characters(self) -> dict[str, CharacterSheet]:
-        return {r[0]: CharacterSheet.model_validate_json(r[1]) for r in self.con.execute("SELECT * FROM characters")}
+        return {r[0]: CharacterSheet.model_validate_json(r[1]) for r in self.con.execute("SELECT id,sheet FROM characters")}
 
     def add_fact(self, f: Fact, replaces: bool = False) -> None:
         """replaces=True closes the old value, e.g. an outfit change or a healed arm."""
@@ -234,12 +223,29 @@ class Lore:
         """The small, fixed-size packet a writer reads, whatever the length of the series."""
         prev, gone = self.handoff(segment - 1), self.absent(segment)
         cast = {k: c for k, c in self.characters().items() if k not in gone}
-        topic = words(request + " " + (prev.summary + " " + prev.last_line if prev else ""))
+        topic = words(("" if request.strip() == CARRY_ON else request) + " " + (prev.summary + " " + prev.last_line if prev else ""))
         now = [f for f in self.facts(segment) if f.subject in cast]
         # Wounds always count. After that: what this clip is about, then what is newest.
         now.sort(key=lambda f: (f.predicate != "injury" and self.FOR_GOOD not in f.object, -len(words(f"{f.subject} {f.object}") & topic), -f.since))
         return {"segment": segment, "request": request[:600], "series": self.about(), "previous": prev.model_dump() if prev else None,
                 "cast": [f"{c.id}: {c.name}, {c.gender}, {c.role}. {', '.join(c.traits)}. Wants {c.want or 'peace'}. Talks: {c.talks or 'plainly'}." for c in cast.values()][:8],
                 "facts": [f"{f.subject} {f.predicate} {f.object}" for f in now][:10], "absent": [f"{f.subject} is {f.object}" for f in self.facts(segment) if f.predicate == "status" and f.object in GONE],
-                "memories": [f"clip {s}: {t}"[:200] for s, t in self.recall(request) if s < segment - 1][:3],
+                "memories": [f"clip {s}: {t}"[:200] for s, t in self.recall(prev.summary if prev and request.strip() == CARRY_ON else request) if s < segment - 1][:3],
                 "threads": self.open_threads()[:4]}
+
+    def checkpoint(self, segment: int, path) -> Path:
+        """Everything a later part needs to go on from the end of this one, in one file that is written once and never changed."""
+        path = Path(path)
+        if path.exists():
+            return path
+        h, n = self.handoff(segment), segment + 1  # what a part teaches is true from the next one on
+        threads = self.con.execute("SELECT text,opened,closed FROM threads WHERE opened<=? ORDER BY id", (segment,)).fetchall()
+        done = lambda t: t["closed"] is not None and t["closed"] <= segment
+        d = {"segment": segment, "series": self.about(), "handoff": h and h.model_dump(),
+             "characters": [json.loads(r[0]) for r in self.con.execute("SELECT sheet FROM characters WHERE since<=? ORDER BY rowid", (segment,))],
+             "facts": [f.model_dump() | {"until": None} for f in self.facts(n)], "open": [t["text"] for t in threads if not done(t)], "answered": [t["text"] for t in threads if done(t)]}
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf8")
+        tmp.replace(path)
+        return path
