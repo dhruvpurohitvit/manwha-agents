@@ -195,8 +195,9 @@ def test_shots_vary_and_red_light_is_rare(lore):
         x |= {"feels": "angry", "does": "throws a pan at Ravi"}
     brief = lore.brief(1, "Asha hides the plant")
     brief["series"]["genre"] = "action"
-    panels, h, st = write_segment(f, brief, 12, 1)
-    assert {p.place for p in panels} == {"Noodle kitchen with a red stove", "Harbour road"} and 0 < sum(p.mood == "menace" for p in panels) <= 2
+    steps = []
+    panels, h, st = write_segment(f, brief, 12, 1, note=steps.append)
+    assert steps == ["plan", "dialogue", "shots"] and {p.place for p in panels} == {"Noodle kitchen with a red stove", "Harbour road"} and 0 < sum(p.mood == "menace" for p in panels) <= 2
     assert all(a.framing != b.framing for a, b in zip(panels, panels[1:])) and 0 < sum(p.framing == "action" for p in panels) <= 2
     assert all(p.action.startswith(("Asha ", "Ravi ")) and len(p.action) <= 180 for p in panels) and panels[0].framing == "wide" and panels[0].delivery == "narration"
     assert st["parts"][0] == "hook" and st["parts"][-1] == "cliff" and h.question == "Who has it?" and not h.answered
