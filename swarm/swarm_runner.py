@@ -182,6 +182,9 @@ class Swarm:
         mv = [self.b.result(k + "/move") for k in ks]
         m = build_segment(t["segment"], f"Part {t['segment']}", panels, [x["video"] for x in mv], [self.b.result(k + "/voice")["path"] for k in ks], [x["frames"] for x in mv], self.w, self.h, self.p.fps, self.dir / "clips" / s, [self.b.result(k + "/check") for k in ks])
         shots = [Image.fromarray(read_image(x["still"])[..., ::-1]) for x in mv]
+        (self.dir / "clips" / s / "panels").mkdir(exist_ok=True)
+        for i, x in enumerate(mv):  # the book is laid out from these
+            shutil.copyfile(x["still"], self.dir / "clips" / s / "panels" / f"{i:03d}.jpg")
         strip(shots, [p.framing for p in panels], self.dir / "clips" / s / "strip.jpg")
         return {"manifest": str(self.dir / "clips" / s / "manifest.json"), "seconds": m.seconds}, []
 
