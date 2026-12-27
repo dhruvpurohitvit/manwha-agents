@@ -1,0 +1,16 @@
+name: eyes
+on: {push: {branches: [eyes]}}
+permissions: {contents: write}
+env: {PYTHONPATH: .}
+jobs:
+  panels:
+    strategy: {fail-fast: false, matrix: {i: [2, 5]}}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - {uses: actions/checkout@v4}
+      - {uses: astral-sh/setup-uv@v5}
+      - run: uv sync -q --locked --python 3.12 && uv run python -m swarm setup && uv run python lab/split.py panel ${{ matrix.i }}
+      - run: |
+          git config user.name "Dhruv Purohit"; git config user.email "197873531+dhruvpurohitvit@users.noreply.github.com"
+          git checkout --orphan eyes-out-${{ matrix.i }}; git reset -q; git add -f art; git commit -qm "Eyes"; git push -qf origin eyes-out-${{ matrix.i }}
