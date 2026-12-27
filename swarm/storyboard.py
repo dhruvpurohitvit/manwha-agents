@@ -360,10 +360,7 @@ class Writer:
     def __init__(self, model: str = "", ctx: int = 4096, gpu: bool = False):
         self.url, self.ctx, self.gpu = os.getenv("LLAMA_URL", ""), ctx, gpu
         known = yaml.safe_load((ROOT / "config/models.yaml").read_text())
-        self.path = MODELS / known.get(model, {}).get("file", "missing")
-        strong = MODELS / "painter" / known["painter"]["files"]["words"]["file"]
-        if model in known and strong.is_file():  # the painter's text model also writes: far better lines than the small one, which stays the fallback
-            self.path = strong
+        self.path = MODELS / "painter" / known["painter"]["files"]["words"]["file"] if model != "none" else Path("missing")  # the painter's text model also writes
         self.kind = "llama" if self.url or self.path.is_file() and Server.binary() else "template"
         self.usage = {"calls": 0, "prompt": 0, "output": 0}
 

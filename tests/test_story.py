@@ -388,10 +388,7 @@ def test_the_dead_one_and_the_new_shape_are_nobody_else():
 def test_the_painters_text_model_writes_when_it_is_there(tmp_path, monkeypatch):
     from swarm import storyboard
     monkeypatch.setattr(storyboard, "MODELS", tmp_path)
-    assert Writer("qwen3.5-2b").path.name == "Qwen3.5-2B-Q4_K_M.gguf"
-    (tmp_path / "painter").mkdir()
-    (tmp_path / "painter/Qwen3-4B-Q4_K_M.gguf").touch()
-    assert Writer("qwen3.5-2b").path.parent.name == "painter" and Writer("none").kind == "template"
+    assert Writer("painter").path.parent == tmp_path / "painter" and Writer("none").kind == "template"
 
 
 def test_things_are_not_cast_and_a_drone_stays_a_drone():

@@ -19,7 +19,7 @@ CLIPS = ["Mina finds the sealed crate and the silver key that opens it. She keep
 
 
 def run(mode: str, seed: int) -> None:
-    ours, l, w, t = mode == "ours", Lore(Blackboard(Path(tempfile.mkdtemp()) / "b.db")), Writer("qwen3.5-2b"), time.time()
+    ours, l, w, t = mode == "ours", Lore(Blackboard(Path(tempfile.mkdtemp()) / "b.db")), Writer("painter"), time.time()
     l.save_bible(BIBLE)
     rolling, bad = "", {"dead character acts or speaks": 0, "lost key is used": 0, "secret forgotten at the end": 0}
     for n, req in enumerate(CLIPS, 1):
@@ -54,7 +54,7 @@ def run(mode: str, seed: int) -> None:
 
 
 def read(*premises: str) -> None:
-    l, w = Lore(Blackboard(Path(tempfile.mkdtemp()) / "b.db")), Writer("qwen3.5-2b")
+    l, w = Lore(Blackboard(Path(tempfile.mkdtemp()) / "b.db")), Writer("painter")
     for n, q in enumerate(premises, 1):
         l.ensure_bible(w, q)
         if n == 1:

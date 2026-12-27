@@ -252,7 +252,10 @@ def speak(text: str, v: VoiceProfile, seed: int = 0, emotion: str = "calm") -> t
     if v.kind == "clone":
         c = Chatterbox()
         if not c.ready():
-            raise FileNotFoundError("cloning model missing: run `bear setup --clone`")
+            from .__main__ import cloning, fetch
+            print("Fetching the voice cloning model, once (700 MB)", flush=True)
+            for url, to in cloning():
+                fetch(url, to)
         eng, say = "chatterbox", lambda t: resample(shift(c.say(CUE.get(emotion, "") + t, v, seed), v.pitch, v.formant), pitch)
     else:
         if not (MODELS / "kokoro/voices-v1.0.bin").is_file():

@@ -12,7 +12,7 @@ Type one sentence. Bear writes, draws, voices and films a coloured manhwa on you
 irm https://raw.githubusercontent.com/dhruvpurohitvit/manwha-agents/main/install.ps1 | iex
 bear
 ```
-No administrator rights are needed. Everything goes into `%LOCALAPPDATA%\Bear`: Python, FFmpeg, and the free models that suit your graphics card (about 8 GB, once).
+No administrator rights are needed. Everything goes into `%LOCALAPPDATA%\Bear`: Python, FFmpeg, and the free models that suit your graphics card (about 6 GB, once).
 
 **Linux or macOS** (needs FFmpeg):
 ```bash

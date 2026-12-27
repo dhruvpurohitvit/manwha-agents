@@ -31,7 +31,7 @@ class Painter:
                 return self.url
             exe, unet, text, vae = self.files()
             if lost := [f.name for f in (exe, unet, text, vae) if not f.is_file()]:
-                raise FileNotFoundError(f"painting model missing ({', '.join(lost)}): run `bear setup --paint`")
+                raise FileNotFoundError(f"painting model missing ({', '.join(lost)}): run `bear setup`")
             with socket.socket() as s:
                 s.bind(("127.0.0.1", 0))
                 port = s.getsockname()[1]

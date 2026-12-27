@@ -62,10 +62,9 @@ def downloads(p: Profile, clone: bool = False) -> list[tuple[str, Path]]:
     """Every file this computer needs, with its address. The programs among them are packs that setup unpacks."""
     m = yaml.safe_load((ROOT / "config/models.yaml").read_text())
     hf = lambda r, f: f"https://huggingface.co/{r}/resolve/main/{f}"
-    q, k, d, c, v = m[p.llm], m["kokoro"], m["depth"], m["painter"], m["chatterbox"]
+    k, d, c, v = m["kokoro"], m["depth"], m["painter"], m["chatterbox"]
     llama = m["llama"]["files"]["linux-cpu" if SYSTEM == "linux" and not p.gpu_slots else SYSTEM]
-    out = [(hf(q["repo"], q["file"]), MODELS / q["file"])]
-    out += [(k["url"] + f, MODELS / "kokoro" / f) for f in k["files"]]
+    out = [(k["url"] + f, MODELS / "kokoro" / f) for f in k["files"]]
     out += [(f["url"], MODELS / f"face/{name}.onnx") for name, f in m["face"].items()]
     out += [(f["url"], MODELS / f"{name}.onnx") for name, f in m["film"].items()]
     out += [(hf(d["repo"], d["file"]), MODELS / "depth" / Path(d["file"]).name)]
@@ -73,10 +72,14 @@ def downloads(p: Profile, clone: bool = False) -> list[tuple[str, Path]]:
     out += [(hf(f["repo"], f["file"]), MODELS / "painter" / Path(f["file"]).name) for f in c["files"].values()]
     if engine := c["engine"].get(SYSTEM):
         out += [(f"https://github.com/leejet/stable-diffusion.cpp/releases/download/{c['tag']}/{engine}", MODELS / "packs" / engine)]
-    if clone:
-        names = [f"onnx/{x}_{v['dtype']}.onnx{s}" for x in ("speech_encoder", "embed_tokens", "language_model", "conditional_decoder") for s in ("", "_data")]
-        out += [(hf(v["repo"], f), MODELS / "chatterbox" / f) for f in ["tokenizer.json", *names]]
-    return out
+    return out + (cloning(v) if clone else [])
+
+
+def cloning(v: dict | None = None) -> list[tuple[str, Path]]:
+    """The voice cloning model: fetched the first time a voice is cloned."""
+    v = v or yaml.safe_load((ROOT / "config/models.yaml").read_text())["chatterbox"]
+    names = [f"onnx/{x}_{v['dtype']}.onnx{s}" for x in ("speech_encoder", "embed_tokens", "language_model", "conditional_decoder") for s in ("", "_data")]
+    return [(f"https://huggingface.co/{v['repo']}/resolve/main/{f}", MODELS / "chatterbox" / f) for f in ["tokenizer.json", *names]]
 
 
 def setup(a) -> None:
@@ -94,7 +97,7 @@ def setup(a) -> None:
     todo = [x for x in files if not x[1].is_file()]
     if todo and not p.gpu_slots:
         print("\nPLEASE READ: Bear found no NVIDIA card with 4 GB or more. It still works, but painting ONE panel then takes many minutes,\n"
-              "so a one-minute clip can take hours. The download is about 7.5 GB. Press Ctrl+C now if that is not for you.\n", flush=True)
+              "so a one-minute clip can take hours. The download is about 6 GB. Press Ctrl+C now if that is not for you.\n", flush=True)
         time.sleep(10)
     if len(todo) > 5 and (free := shutil.disk_usage(HOME).free / 2**30) < 10:
         sys.exit(f"Bear needs 10 GB of free disk space, and this disk has {free:.1f} GB.")

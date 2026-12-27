@@ -48,6 +48,6 @@ $link.TargetPath = Join-Path $bear 'bear.cmd'; $link.WorkingDirectory = $bear; $
 $card = (Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object Name -match 'NVIDIA' | Select-Object -First 1).Name
 if ($card -and -not (Has nvidia-smi)) { Write-Warning "Found $card, but its driver is missing. Install it from https://www.nvidia.com/drivers, then run this again, or Bear will paint very slowly." }
 if ($env:BEAR_NO_MODELS) { Run 'Looking at this computer' { & "$bear\bear.cmd" setup --check } }
-else { Run 'Looking at this computer, then downloading what it needs (about 8 GB, once; a stopped download carries on)' { & "$bear\bear.cmd" setup --clone --listen } }
+else { Run 'Looking at this computer, then downloading what it needs (about 6 GB, once; a stopped download carries on)' { & "$bear\bear.cmd" setup } }
 Write-Host "`nReady. Next time, open Bear from the Start menu or type:  bear"
 if (-not $env:BEAR_NO_OPEN) { & "$bear\bear.cmd" }

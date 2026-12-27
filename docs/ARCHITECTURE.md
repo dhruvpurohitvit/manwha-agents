@@ -56,13 +56,13 @@ Text never goes through the image model: bubbles and sound words are drawn after
 ## Models and memory
 | Stage | File | Size on disk |
 |---|---|---|
-| Story | `Qwen3.5-2B-Q4_K_M.gguf` | 1.28 GB |
+| Story | the same file that reads the prompt | none extra |
 | Painter, picture | `flux-2-klein-4b-Q4_K_M.gguf` | 2.60 GB |
 | Painter, reads the prompt | `Qwen3-4B-Q4_K_M.gguf` | 2.50 GB |
 | Painter, pixels | `vae/diffusion_pytorch_model.safetensors` | 0.17 GB |
 | Voices | `kokoro-v1.0.int8.onnx` and `voices-v1.0.bin` | 0.12 GB |
 | Faces, cut-out, background, depth | `face`, `matte`, `fill`, `depth` | 0.50 GB |
-| Voice cloning | Chatterbox Turbo ONNX, q4 | 0.70 GB |
+| Voice cloning, fetched on first use | Chatterbox Turbo ONNX, q4 | 0.70 GB |
 
 On one card only one stage is loaded at a time. The painter keeps its weights in normal memory (`--offload-to-cpu`) and moves each part to the card when needed, so the largest single part is 2.6 GB plus working space. That is the plan for 6 and 8 GB cards; **it has not been measured on a real card yet**. Set `BEAR_VRAM=5` to cap it.
 
