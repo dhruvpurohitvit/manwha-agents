@@ -40,7 +40,7 @@ def ideas(w: Writer, topic: str = "", seed: int | None = None) -> list[dict]:
         seen = facts(topic)
     except httpx.HTTPError:
         if not topic:
-            raise RuntimeError("Wikipedia could not be reached; try again later or give a topic")
+            raise RuntimeError("Wikipedia could not be reached; try again later or give a topic") from None
         seen = []
     if not (seen := seen or [topic] * 3 * bool(topic)):  # offline, the topic alone is enough to start from
         raise RuntimeError("nothing suitable today, give a topic instead")

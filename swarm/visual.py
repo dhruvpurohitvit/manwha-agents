@@ -1,5 +1,6 @@
 """The painter: every person, pose and place is drawn in 2D from the story's own words. No 3D, no body templates."""
 from __future__ import annotations
+from collections.abc import Sequence
 import atexit, base64, os, socket, subprocess, threading, time
 from pathlib import Path
 import cv2, httpx, numpy as np, yaml
@@ -51,7 +52,7 @@ class Painter:
         self.stop()
         raise RuntimeError("the painter did not start, see models/painter/server.log")
 
-    def paint(self, prompt: str, w: int, h: int, seed: int, refs: list[np.ndarray] = ()) -> np.ndarray:
+    def paint(self, prompt: str, w: int, h: int, seed: int, refs: Sequence[np.ndarray] = ()) -> np.ndarray:
         """Draw from words, or from words and reference pictures. Sizes must be multiples of 16."""
         body = {"prompt": prompt, "width": w, "height": h, "seed": seed, "sample_params": {"sample_steps": 4, "guidance": {"txt_cfg": 1.0}}}
         if len(refs):

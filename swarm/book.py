@@ -3,7 +3,7 @@ from __future__ import annotations
 import html, io, itertools, json, math, os, random, shutil, statistics, subprocess, time, uuid, zipfile
 from dataclasses import dataclass, replace
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 from .chapter_stitcher import _list, ff
 from .lettering import font, scroll, wrap
 from .schemas import PanelBlueprint, SegmentManifest
@@ -145,8 +145,8 @@ def portrait(q: Pic, a: float, low: float) -> Pic | None:
     for t in (everyone, *q.faces):
         for i in range(61):
             x = i / 60 * (1 - f)
-            whole = lambda b: b[0] >= x + f * .06 and b[2] <= x + f * .94
-            clear = lambda b: b[2] <= x or b[0] >= x + f
+            whole = lambda b, x=x: b[0] >= x + f * .06 and b[2] <= x + f * .94
+            clear = lambda b, x=x: b[2] <= x or b[0] >= x + f
             off = abs((t[0] + t[2]) / 2 - x - f / 2) + (t is not everyone) * .5
             off -= 3 * min([.05] + [max(b[0] - x - f, x - b[2]) for b in q.words])  # away from the bubble and its tail
             if whole(t) and all(whole(b) or clear(b) for b in q.faces) and all(map(clear, q.words)) and max(b[3] for b in q.faces if whole(b)) < low and (best is None or off < best[0]):
@@ -287,7 +287,7 @@ class Artist:
         page = Image.new("RGB", (FW, FH), PAPER)
         d = ImageDraw.Draw(page)
         for i, (q, x, y, w, h) in enumerate(cells):
-            mate = lambda j: 0 <= j < len(cells) and abs(cells[j][2] - y) < 1
+            mate = lambda j, y=y: 0 <= j < len(cells) and abs(cells[j][2] - y) < 1
             # A leaning gutter between neighbours, but only when both pictures can spare the corner.
             pair, s = [cells[j] for j in (i - 1, i, i + 1) if mate(j)], 0
             if len(pair) == 2:
@@ -459,7 +459,7 @@ def make(project: Path, bleed: bool = False, video: bool = True) -> dict:
     sheets.append((lambda n: art.cover(title, best), f"Cover: {title}", 0))
     toc = range(0, len(chapters), 26) if len(chapters) > 2 else ()
     at = 1 + len(toc)
-    for i, c in enumerate(chapters):
+    for c in chapters:
         c["cells"], c["page"] = pages(c["pics"]), at
         at += 1 + len(c["cells"])
     for k in toc:

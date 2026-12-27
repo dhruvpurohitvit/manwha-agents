@@ -9,7 +9,7 @@ SENTENCE = "A lighthouse keeper finds a phone that rings only when a ship is abo
 
 def watch(stop: threading.Event, seen: list[float]) -> None:
     while not stop.wait(.25):
-        _, total, free = read_gpu()
+        _, total, free, _ = read_gpu()
         seen.append(total - free)
 
 

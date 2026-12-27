@@ -1,5 +1,6 @@
 """The shared board. Agents never talk to each other: they read tasks here and leave results and scent here."""
 from __future__ import annotations
+from collections.abc import Sequence
 import contextlib, json, sqlite3, threading, time, uuid
 from .schemas import SwarmTask
 
@@ -87,7 +88,7 @@ class Blackboard:
     def beat(self, t: dict) -> bool:
         return self.con.execute("UPDATE tasks SET lease_until=? WHERE key=? AND token=? AND status='leased'", (time.time() + self.ttl, t["key"], t["token"])).rowcount == 1
 
-    def finish(self, t: dict, result: dict | None = None, children: list[SwarmTask] = ()) -> None:
+    def finish(self, t: dict, result: dict | None = None, children: Sequence[SwarmTask] = ()) -> None:
         """Result, new tasks and scent are saved together or not at all."""
         now = time.time()
         with self.tx() as c:

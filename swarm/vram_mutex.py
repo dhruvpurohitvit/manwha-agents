@@ -1,6 +1,6 @@
 """One big model on the GPU at a time, even across separate processes."""
 from __future__ import annotations
-import contextlib, gc, os, sqlite3, sys, threading, time, uuid
+import contextlib, gc, os, sqlite3, threading, time, uuid
 import psutil
 
 

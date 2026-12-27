@@ -191,11 +191,11 @@ def main() -> int:
         from .scout import ideas
         from .storyboard import Writer
         from .vram_mutex import VramMutex
-        p = probe()
+        prof = probe()
         try:
-            with VramMutex(MODELS / "gpu.db").lease("bear", timeout=5) if p.gpu_slots else contextlib.nullcontext():  # never two models on one card
-                for x in ideas(Writer(p.llm, p.ctx, p.gpu_slots > 0), a.topic):
-                    print(f"\n{x['idea']}\n  from: {x['from']}")
+            with VramMutex(MODELS / "gpu.db").lease("bear", timeout=5) if prof.gpu_slots else contextlib.nullcontext():  # never two models on one card
+                for idea in ideas(Writer(prof.llm, prof.ctx, prof.gpu_slots > 0), a.topic):
+                    print(f"\n{idea['idea']}\n  from: {idea['from']}")
         except (RuntimeError, TimeoutError, httpx.HTTPError) as e:
             sys.exit(f"no ideas: {e}")
         print('\nLike one?  bear make "paste it here" --project new-name')
@@ -213,9 +213,9 @@ def main() -> int:
         print("saved:", Registry().enroll(a.id, a.wav, a.speaker, "permission confirmed on the command line").id)
     elif a.cmd == "say":
         from .voice_engine import Registry, save, speak
-        r = Registry()
+        voices = Registry()
         try:
-            x, _ = speak(a.text, r.resolve(a.role, a.voice) if a.role else r.get(a.voice), 1, a.feel)
+            x, _ = speak(a.text, voices.resolve(a.role, a.voice) if a.role else voices.get(a.voice), 1, a.feel)
         except (ValueError, FileNotFoundError) as e:
             print(e, file=sys.stderr)
             return 1

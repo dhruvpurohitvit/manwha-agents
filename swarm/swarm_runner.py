@@ -12,7 +12,7 @@ from .hardware_profiler import Profile
 from .lettering import strip
 from .lore import Lore
 from .parallax_animator import animate
-from .schemas import Fact, PanelBlueprint, SegmentManifest, StoryStateHandoff, SwarmTask
+from .schemas import PanelBlueprint, SegmentManifest, SwarmTask
 from .storyboard import Writer, extract, write_segment
 from .voice_engine import Chatterbox, Registry, save, speak
 from .vram_mutex import Paused, VramMutex, release_memory, stop_leftovers
@@ -261,7 +261,7 @@ class Swarm:
             hold = self.lock.lease("series", timeout=1)
             hold.__enter__()
         except TimeoutError:
-            raise RuntimeError("another Bear is already working on this series; your request was added to its list")
+            raise RuntimeError("another Bear is already working on this series; your request was added to its list") from None
         try:
             return self._run_all()
         finally:
@@ -274,7 +274,8 @@ class Swarm:
             self._tidy(r["key"].split("/")[0])
         pools = [(["art"], self.p.art_workers), (["voice"], 1), (["lore", "board"], 1), (["move", "check", "join"], self.p.cpu_workers)]
         ths = [threading.Thread(target=self._worker, args=(k,), daemon=True) for k, n in pools for _ in range(n)]
-        [x.start() for x in ths]
+        for x in ths:
+            x.start()
         try:
             while not self.stop.is_set():
                 c = self.b.counts()
@@ -285,7 +286,8 @@ class Swarm:
                 time.sleep(.3)
         finally:
             self.stop.set()
-            [x.join() for x in ths]
+            for x in ths:
+                x.join()
             self.gpu.close()
             self.art.close()
         return not self.b.dead()

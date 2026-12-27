@@ -1,6 +1,6 @@
 """Local voices: built-in ones, consent-based clones, and pitch/formant shifting to make one voice play many roles."""
 from __future__ import annotations
-import json, re, threading, time
+import re, threading, time
 from pathlib import Path
 import numpy as np, soundfile as sf, yaml
 from scipy.ndimage import uniform_filter1d
