@@ -74,7 +74,7 @@ def beats_schema(parts: list[str], owes: bool = False, names: Sequence[str] = ()
 
 LINE = 84
 WORDS = 14  # a bubble holds no more
-SCENE = 12  # most panels written in one go, so that the lines answer each other
+SCENE = 8  # most panels written in one go, so that the lines answer each other
 # The rhythm of a part: framing, and what the panel holds. Code owns this, so shots always vary.
 SHOTS = [
     [("wide", "silent"), ("over_shoulder", "speaks"), ("close", "speaks"), ("medium", "speaks"), ("extreme_close", "silent"), ("close", "speaks")],
@@ -117,7 +117,7 @@ def tell(brief: dict) -> str:
     return "\n".join(rows)
 
 
-PLAIN = set("the an then two three four five one when after before while in on at his her he she they it we you my our their there this that these every some no and but as if once late early now today tomorrow somebody someone".split())
+PLAIN = set("romance drama comedy action horror mystery thriller fantasy secrets love revenge story dark scene genre setting style main hero heroine villain characters character title mood the an then two three four five one when after before while in on at his her he she they it we you my our their there this that these every some no and but as if once late early now today tomorrow somebody someone".split())
 
 
 NUMBERS = {w: i + 1 for i, w in enumerate("one two three four five six seven eight nine ten eleven twelve".split())} | {w: i + 1 for i, w in enumerate("first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth".split())}
@@ -187,7 +187,7 @@ def own_looks(who: str, text: str) -> dict:
 
 def names_in(text: str) -> list[str]:
     """Capitalised words that can be names, the likeliest first: a sentence also starts with a capital."""
-    found = [(m[0], bool(re.search(r"[\w,;)'’\"] $", text[:m.start()]))) for m in re.finditer(r"\b[A-Z][^\W\d_]+(?: [A-Z][^\W\d_]+)*", text)]
+    found = [(m[0], bool(re.search(r"[\w,;)'’\"] $", text[:m.start()]))) for m in re.finditer(r"\b[A-Z][^\W\d_]+(?:-[^\W\d_]+)*(?: [A-Z][^\W\d_]+)*", text)]
     inside, count = {n for n, i in found if i}, {n: sum(n == x for x, _ in found) for n, _ in found}
     names = [n for n in count if n.lower() not in PLAIN and (n in inside or not re.search(rf"\b{re.escape(n.lower())}\b", text))]
     return sorted(names, key=lambda n: (n not in inside, -count[n]))[:12] if len(names) > 12 else names
@@ -262,9 +262,9 @@ def distinct(cast: list[dict]) -> None:
     from .lore import COLOURS, CUTS
     for i, c in enumerate(cast):
         for k in ("top_colour", "legs_colour"):
-            used = {x[k] for x in cast[:i]}
+            used = {x[k] for x in cast[:i]} | ({c["top_colour"]} if k == "legs_colour" and i else set())
             if c[k] in used:
-                c[k] = next(x for x in COLOURS[(3 * i) % 7:] + COLOURS if x not in used)
+                c[k] = next(x for x in (["charcoal", "navy blue", "chocolate brown", "slate grey", "beige"] if k == "legs_colour" else COLOURS[3 * i % 11:]) + COLOURS if x not in used)
         if any(words(c["badge"]) == words(x["badge"]) for x in cast[:i]):
             c["badge"] = ""
         if any((c["hair"], c["cut"]) == (x["hair"], x["cut"]) for x in cast[:i]):
@@ -339,6 +339,9 @@ STOCK = set("""understand know need needs find found think thought want wants go
 anything someone somebody nobody everyone here there where what when then now again still always never ever just really even stop wait listen help trust believe leave left stay enough time truth matter missing done made make take took got get have cannot must will would could should""".split())
 
 
+VAGUE = "says nothing about this story"  # sent back to the doctor, but better than silence
+
+
 def fault(line: str, who: str, to: str, does: str, event: str, before: list[dict], gone: Sequence[str] = (), lost: Sequence[str] = ()) -> str:
     """Why this line may not be printed, or nothing. before: the lines that stand, oldest first."""
     said, talk = words(line), [b for b in before if b["kind"] == "speaks"]
@@ -356,7 +359,7 @@ def fault(line: str, who: str, to: str, does: str, event: str, before: list[dict
     if said and any(said == words(b["line"]) for b in before) or len(line.split()) < 3 and any(len(b["line"].split()) < 3 for b in talk[-6:]):
         return "too thin, or the same words as an earlier line"
     if not (talk and talk[-1]["line"].endswith("?")) and not {x for x in re.findall(r"[a-z]{4,}", line.lower()) if x not in STOCK and x not in {"they're", "you're", "don't", "your", "their", "this", "that", "with", "from", "them", "they", "were", "been", "does", "didn", "isn", "won"}} and not re.search(r"(?<!^)(?<![.!?] )\b[A-Z][a-z]+", line):
-        return "says nothing about this story: name the person, thing or place it is about"
+        return VAGUE + ": name the person, thing or place it is about"
     if echoes(line, ""):
         return "copied from the instructions"
     if to and len(talk) > 1 and talk[-1]["who"] == talk[-2]["who"] == who and talk[-2].get("scene"):
@@ -673,7 +676,7 @@ def write_scene(w: Writer, brief: dict, plan: dict, now: list, done: list[dict],
         new = doctor(w, context, talk, note, seed + len(done) + 50 * retry)
         sofar, cut = stale + done_lines(done), sum(any(alike(x["does"], y["does"]) for y in rows[:i]) for i, x in enumerate(rows)) // 2  # the same picture twice
         for x, better in zip(talk, new):
-            x["line"] = next((c for c in (better, x["line"]) if c and not check(x, c, sofar)), "")
+            x["line"] = next((c for soft in ("", VAGUE) for c in (better, x["line"]) if c and (not (why := check(x, c, sofar)) or soft and why.startswith(soft))), "")
             cut += not x["line"]
             sofar = sofar + [x] * bool(x["line"])
         if best is None or cut < best[0]:
@@ -717,6 +720,7 @@ def direct(rows: list[dict], brief: dict, plan: dict) -> list[dict]:
     raw = []
     for x in rows:
         me = back.get(x["who"], x["who"])
+        x["does"] = re.split(r"(?<=[a-z]{3})[.!?;]( |$)", x["does"])[0]  # one picture holds one movement
         if re.match(r"(does |says |is |do )?nothing\b", x["does"], re.I):
             x["does"] = f"looks at {x['to']}" if x["to"] and x["to"] != x["who"] else "stands still and looks away"
         if re.search(CLASHING, x["does"], re.I) or not hot and re.search(FIGHT, x["does"], re.I) and any(n in x["does"] for n in back):
@@ -760,6 +764,8 @@ def direct(rows: list[dict], brief: dict, plan: dict) -> list[dict]:
 
 def with_names(sentence: str, brief: dict, first: dict) -> str:
     """The user's sentence, where the people carry the names they got."""
+    if any(re.search(rf"\b{re.escape(n)}\b", sentence) for n in first.values()):
+        return sentence.strip(" .") if len(sentence) < 180 else whole(sentence, 180)  # the user names people themselves
     for c in brief["cast"]:
         job, name = re.search(r", (?:protagonist|antagonist|ally)\. (.*?), [^,]+\. Wants", c), first[c.split(":")[0]]
         if job and name not in sentence:
@@ -768,7 +774,7 @@ def with_names(sentence: str, brief: dict, first: dict) -> str:
                 continue  # somebody else with this job: our person is alive
             if m := re.search(rf"\b((?:an?|the|his|her|their) (?:\w+ )?)?{re.escape(core)}\b(?!')", sentence, flags=re.I):
                 sentence = f"{sentence[:m.end()]} {name}{sentence[m.end():]}"
-    return whole(sentence, 180)
+    return sentence.strip(" .") if len(sentence) < 180 else whole(sentence, 180)
 
 
 def write_segment(w: Writer, brief: dict, n: int, seed: int, note=lambda s: None) -> tuple[list[PanelBlueprint], StoryStateHandoff, dict]:

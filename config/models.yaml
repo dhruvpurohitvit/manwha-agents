@@ -7,14 +7,14 @@ llama:
 kokoro:        {url: "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/", files: [kokoro-v1.0.int8.onnx, voices-v1.0.bin], mb: 115, licence: Apache-2.0, use: built-in voices}
 chatterbox:    {repo: ResembleAI/chatterbox-turbo-ONNX, dtype: q4, mb: 700, licence: MIT, use: voice cloning (English), optional: true}
 depth:         {repo: onnx-community/depth-anything-v2-small, file: onnx/model_quantized.onnx, mb: 27, licence: Apache-2.0, use: depth for flat images, optional: true}
-painter:       # draws every panel, and its text model writes the story. 4.1 GB on disk; weights wait in RAM and visit the card one at a time.
+painter:       # draws every panel, and its text model writes the story. 4.9 GB on disk; weights wait in RAM and visit the card one at a time.
   use: painted art
   licence: Apache-2.0
   tag: master-1307-0a45f1e
   engine: {win: sd-master-0a45f1e-bin-win-vulkan-x64.zip, linux: sd-master-0a45f1e-bin-Linux-Ubuntu-24.04-x86_64-vulkan.zip}
   files:
     picture: {repo: unsloth/FLUX.2-klein-4B-GGUF, file: flux-2-klein-4b-Q3_K_S.gguf}
-    words:   {repo: unsloth/Qwen3-4B-GGUF, file: Qwen3-4B-UD-IQ3_XXS.gguf}
+    words:   {repo: unsloth/Qwen3-4B-GGUF, file: Qwen3-4B-Q4_K_M.gguf}
     pixels:  {repo: black-forest-labs/FLUX.2-klein-4B, file: vae/diffusion_pytorch_model.safetensors}
 face:   # find faces, and tell if two drawings show the same person; 195 MB, processor only
   face_detect: {url: "https://huggingface.co/deepghs/anime_face_detection/resolve/main/face_detect_v1.4_s/model.onnx", licence: MIT}

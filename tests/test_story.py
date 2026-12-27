@@ -60,6 +60,11 @@ def plan(places, segment=1):
     return dict(answer="The boss lost his garden.", beats={x: dict(event=e, place=p, mood="night") for x, e, p in zip(parts, say, places)}, truth="Ravi already took it.", question="Who has it", summary="Asha hides it.")
 
 
+@pytest.fixture(autouse=True)
+def one_scene(monkeypatch):
+    monkeypatch.setattr("swarm.storyboard.SCENE", 12)  # the stand-in writer answers a clip of 12 panels in one go
+
+
 WHO = who([("A clerk", "she", "")])
 
 
@@ -74,7 +79,7 @@ def test_any_story_gets_its_own_cast(lore):
     c = lore.characters()
     assert set(c) == {"asha", "ravi", "bose"}
     assert len({x.voice for x in c.values()}) == 3
-    assert c["asha"].look.startswith("a 44-year-old woman, slim build, Indian") and c["ravi"].outfit == "red shirt, white jeans, white sneakers" and c["bose"].body and c["bose"].face
+    assert c["asha"].look.startswith("a 44-year-old woman, slim build, Indian") and c["ravi"].outfit == "red shirt, charcoal jeans, white sneakers" and c["bose"].body and c["bose"].face
     assert lore.about()["title"] == "Leaf" and len(lore.open_threads()) == 2
     lore.ensure_bible(Fake(), "something else")  # a second clip never asks again
 
@@ -451,3 +456,13 @@ def test_the_users_events_and_looks_are_kept_by_code(tmp_path):
     assert x.absent(3) == {"mina"}
     x.bring_back(3, "Kai learns that Mina is the wolf.")
     assert not x.absent(3)
+
+
+def test_names_with_a_hyphen_and_genre_words():
+    from swarm.storyboard import distinct, names_in, with_names
+    assert names_in("Romance and secrets in Seoul. Ji-ho, 24, a tuner. Sora plays and Ji-ho freezes.") == ["Seoul", "Ji-ho", "Sora"]
+    b = dict(cast=["jiho: Ji-ho, he, protagonist. a song writer, shy. Wants x"])
+    assert with_names("Kai breaks in.", b, {"jiho": "Ji-ho"}) == "Kai breaks in" and with_names("Ji-ho hides the song writer award", b, {"jiho": "Ji-ho"}).endswith("writer award")
+    cast = [dict(person(n, "he", "ally"), hair="black", cut="short") for n in ("A", "B", "C")]
+    distinct(cast)
+    assert len({c["top_colour"] for c in cast}) == len({c["cut"] for c in cast}) == 3 and all(c["top_colour"] != c["legs_colour"] for c in cast[1:])
