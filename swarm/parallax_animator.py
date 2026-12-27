@@ -70,6 +70,13 @@ def over(dst: np.ndarray, src: np.ndarray) -> None:
     dst += src[..., :3]
 
 
+def on_paper(frame: np.ndarray, i: int, seed: int) -> None:
+    """Drawn pictures: a faint grain that changes 8 times a second, like ink filmed on paper, in place of glowing dust."""
+    h, w = frame.shape[:2]
+    n = np.random.default_rng(seed * 997 + i // 3).standard_normal((h // 2, w // 2)).astype(np.float32)
+    frame += cv2.resize(n, (w, h))[..., None] * .012
+
+
 def motes(frame, t, sec, seed, color, n=26):
     r = np.random.default_rng(seed)
     h, w = frame.shape[:2]
@@ -133,7 +140,9 @@ def animate(p: PanelBlueprint, art: dict, out: Path, w: int, h: int, fps: int, f
                 M = np.float32([[c, -s, 0], [s, c * by, 0]])
                 M[:, 2] = [w / 2 + x * w * d - M[0, 0] * W / 2 - M[0, 1] * H / 2, h / 2 + y * w * d - M[1, 0] * W / 2 - M[1, 1] * H / 2 - (by - 1) * h / 2 * k]
                 over(f, cv2.warpAffine(im, M, (w, h), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE if name in ("bg", "env") else cv2.BORDER_CONSTANT))
-            if p.framing != "clash":
+            if art.get("backend") == "painted":
+                on_paper(f, i, p.seed)
+            elif p.framing != "clash":
                 motes(f, t, sec, p.seed, col)
             if p.camera == "whip_pan" and i / fps < .2:
                 n = max(3, int(w * .09 * (1 - i / fps / .2))) | 1

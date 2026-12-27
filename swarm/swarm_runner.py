@@ -110,7 +110,7 @@ class Swarm:
     def do_board(self, t):
         s = t["key"].split("/")[0]
         w = Writer(self.p.llm, self.p.ctx, self.p.gpu_slots > 0)
-        panels, hand, stats = write_segment(w, self.b.result(f"{s}/lore"), t["payload"]["panels"], t["payload"]["seed"] * 100 + t["segment"], actions=self.art.gpu)
+        panels, hand, stats = write_segment(w, self.b.result(f"{s}/lore"), t["payload"]["panels"], t["payload"]["seed"] * 100 + t["segment"])
         text = self.b.result(f"{s}/lore")["request"]
         self.lore.save_handoff(hand)
         self.lore.remember(t["segment"], f"Decided by the author: {text}")
@@ -137,9 +137,10 @@ class Swarm:
 
     def do_art(self, t):
         p = PanelBlueprint(**t["payload"]["panel"])
+        about = self.lore.about()
         p.seed += 7919 * t["payload"].get("redo", 0)
         # One name per attempt: a slow, replaced worker can never overwrite newer art.
-        return self.art.draw(p, self.w, self.h, self._dir(t) / f"art-{t['token'][:8]}", sheets=self.lore.characters(), world=self.lore.about()["world"]), []
+        return self.art.draw(p, self.w, self.h, self._dir(t) / f"art-{t['token'][:8]}", sheets=self.lore.characters(), world="" if about["today"] == "yes" else about["world"]), []
 
     def do_voice(self, t):
         p = PanelBlueprint(**t["payload"]["panel"])
@@ -181,6 +182,9 @@ class Swarm:
         mv = [self.b.result(k + "/move") for k in ks]
         m = build_segment(t["segment"], f"Part {t['segment']}", panels, [x["video"] for x in mv], [self.b.result(k + "/voice")["path"] for k in ks], [x["frames"] for x in mv], self.w, self.h, self.p.fps, self.dir / "clips" / s, [self.b.result(k + "/check") for k in ks])
         shots = [Image.fromarray(read_image(x["still"])[..., ::-1]) for x in mv]
+        (self.dir / "clips" / s / "panels").mkdir(exist_ok=True)
+        for i, x in enumerate(mv):  # the book is laid out from these
+            shutil.copyfile(x["still"], self.dir / "clips" / s / "panels" / f"{i:03d}.jpg")
         strip(shots, [p.framing for p in panels], self.dir / "clips" / s / "strip.jpg")
         return {"manifest": str(self.dir / "clips" / s / "manifest.json"), "seconds": m.seconds}, []
 

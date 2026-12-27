@@ -15,13 +15,9 @@ bear
 curl -fsSL https://raw.githubusercontent.com/dhruvpurohitvit/manwha-agents/main/install.sh | bash
 bear
 ```
-The first setup downloads about 2 GB. `bear` opens the studio in your browser.
+The first setup downloads about 2 GB, or about 7.5 GB with a graphics card, because the painted art comes with it. `bear` opens the studio in your browser.
 
-**Painted manhwa art** (Windows or Linux with a graphics card, 5.3 GB more):
-```bash
-bear setup --paint
-```
-After that, new series are painted automatically (start one with `--project new-name`). The look is set in `config/style_presets.yaml`: `gritty` or `clean`. Add `--art toon3d` for the faster 3D look.
+With a graphics card (Windows or Linux) new series are **painted**: a hidden 3D scene only sets pose, camera and layout, and a small local image model inks and paints the panel over it. Without one, Bear uses the simpler 3D look, because painting takes minutes per panel on a processor (`bear setup --paint` and `--art painted` still allow it). `bear setup --light` skips the painter. A series keeps the look it started with, so use a new `--project` name to change it. The style is set in `config/style_presets.yaml`: `gritty` or `clean`.
 
 ## Use it from the terminal
 ```bash

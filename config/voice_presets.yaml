@@ -1,15 +1,19 @@
-# pitch and formant are ratios applied to the source voice. base is a built-in voice used when no clone is assigned.
-neutral_protagonist: {base: am_michael, pitch: 1.00, formant: 1.00, speed: 1.00}
-gravelly_antagonist: {base: am_onyx,    pitch: 0.86, formant: 0.92, speed: 0.93}
-soft_female:         {base: af_heart,   pitch: 1.00, formant: 1.00, speed: 0.97}
-bright_female:       {base: af_bella,   pitch: 1.08, formant: 1.04, speed: 1.06}
-energetic_sidekick:  {base: am_puck,    pitch: 1.10, formant: 1.05, speed: 1.12}
-narrator:            {base: bm_george,  pitch: 0.97, formant: 0.98, speed: 0.95}
+# base is a built-in voice, or a blend such as "am_onyx*0.6+am_fenrir*0.4" (the first one sets the accent).
+# Depth comes from the voice itself; pitch is a small ratio on top. Keep it within 0.92 to 1.08 so it stays natural.
+deep_lead:           {base: "am_onyx*0.75+am_fenrir*0.25",  pitch: 0.95, speed: 0.95}  # male lead: deep, calm, controlled
+neutral_protagonist: {base: "am_michael*0.6+am_fenrir*0.4", pitch: 1.00, speed: 0.98}  # everyday man
+gravelly_antagonist: {base: "am_onyx*0.7+bm_lewis*0.3",     pitch: 0.92, speed: 0.90}  # villain
+older_man:           {base: "bm_lewis*0.6+bm_george*0.4",   pitch: 0.96, speed: 0.89}
+energetic_sidekick:  {base: "am_puck*0.6+am_liam*0.4",      pitch: 1.08, speed: 1.08}  # young man
+soft_female:         {base: "af_heart*0.7+af_bella*0.3",    pitch: 1.00, speed: 0.96}  # female lead
+older_woman:         {base: "bf_emma*0.7+af_kore*0.3",      pitch: 0.97, speed: 0.91}
+bright_female:       {base: "af_bella*0.6+af_jessica*0.4",  pitch: 1.06, speed: 1.04}  # bright girl
+narrator:            {base: "bm_george*0.6+bm_lewis*0.4",   pitch: 1.00, speed: 0.94}
 # Other languages: write the line in that language. The first letter of base sets the pronunciation.
 # Hindi is a trial: speech recognition followed it, with some wrong consonants. Let a Hindi speaker listen first.
-hindi_female:        {base: hf_alpha,   pitch: 1.00, formant: 1.00, speed: 0.95}
-hindi_male:          {base: hm_omega,   pitch: 1.00, formant: 1.00, speed: 0.95}
-spanish_female:      {base: ef_dora,    pitch: 1.00, formant: 1.00, speed: 1.00}
-french_female:       {base: ff_siwis,   pitch: 1.00, formant: 1.00, speed: 1.00}
+hindi_female:        {base: hf_alpha,   pitch: 1.00, speed: 0.95}
+hindi_male:          {base: hm_omega,   pitch: 1.00, speed: 0.95}
+spanish_female:      {base: ef_dora,    pitch: 1.00, speed: 1.00}
+french_female:       {base: ff_siwis,   pitch: 1.00, speed: 1.00}
 # When one cloned voice plays several roles, it is moved towards these pitches (Hz). "own" leaves it natural.
-clone_pitch: {neutral_protagonist: own, gravelly_antagonist: 78, soft_female: 205, bright_female: 235, energetic_sidekick: 150, narrator: own}
+clone_pitch: {neutral_protagonist: own, deep_lead: own, gravelly_antagonist: 78, older_man: 95, older_woman: 170, soft_female: 205, bright_female: 235, energetic_sidekick: 150, narrator: own}

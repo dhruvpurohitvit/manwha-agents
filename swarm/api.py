@@ -6,7 +6,7 @@ from pathlib import Path
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
-from . import ROOT
+from . import ROOT, book
 from .hardware_profiler import probe
 from .swarm_runner import ROLE, Swarm
 from .voice_engine import Registry
@@ -24,6 +24,7 @@ class Order(BaseModel):
 def build(projects: Path = ROOT / "projects", voice_dir: Path | None = None) -> FastAPI:
     app, prof, lock = FastAPI(docs_url=None, redoc_url=None, openapi_url=None), probe(), threading.Lock()
     now: dict = {"name": None, "swarm": None, "thread": None, "log": deque(maxlen=60), "error": ""}
+    binding = threading.Lock()
     voices, boards = Registry(voice_dir) if voice_dir else Registry(), {}
 
     def saved(name: str) -> dict:
@@ -130,7 +131,7 @@ def build(projects: Path = ROOT / "projects", voice_dir: Path | None = None) -> 
         out = {"busy": busy(), "project": now["name"], "error": now["error"], "log": list(now["log"])[-12:], "tier": prof.tier.value, "gpu": prof.gpu_name,
                "series": [{"id": n, "title": saved(n).get("title", n.replace("-", " ").title())} for n in names], "size": cfg.get("size"), "voice": cfg.get("voice", ""),
                "voices": sorted(p.parent.name for p in voices.root.glob("*/voice.json")), "roles": [{"role": r, "done": 0, "total": 0, "doing": []} for r in ROLE.values()],
-               "clips": [], "cast": [], "facts": [], "threads": [], "failed": [], "left": 0, "episode": 0}
+               "clips": [], "cast": [], "facts": [], "threads": [], "failed": [], "left": 0, "episode": 0, "book": 0}
         if name not in names:
             return out
         from .blackboard import Blackboard
@@ -158,7 +159,28 @@ def build(projects: Path = ROOT / "projects", voice_dir: Path | None = None) -> 
             out["clips"].append({"id": p.parent.name, "summary": h.summary if h else "", "start": round(start, 2), "seconds": round(m["frames"] / m["fps"], 1)})
             start += m["frames"] / m["fps"]
         out["episode"] = int((d / "episode.mp4").stat().st_mtime) if (d / "episode.mp4").is_file() else 0
+        out["book"] = int((d / "book/reader.html").stat().st_mtime) if (d / "book/reader.html").is_file() else 0
         return out
+
+    @app.post("/api/{name}/book")
+    def bind(name: str, bleed: bool = False):
+        d = folder(name)
+        if not binding.acquire(blocking=False):
+            raise HTTPException(409, "A book is already being made")
+        try:
+            r = book.make(d, bleed)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        finally:
+            binding.release()
+        return {k: r[k] for k in ("pages", "dpi", "dpi_low")}
+
+    @app.get("/book/{name}/{what:path}")
+    def read(name: str, what: str):
+        f = folder(name) / "book" / what
+        if not re.fullmatch(r"reader\.html|book\.(pdf|epub)|pages/\d{3,5}\.jpg|video/s\d{4}\.mp4", what) or not f.is_file():
+            raise HTTPException(404)
+        return FileResponse(f, headers={"Cache-Control": "no-cache"})
 
     @app.get("/media/{name}/{what}")
     def media(name: str, what: str):

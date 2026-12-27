@@ -12,7 +12,7 @@ Camera = Literal["dolly_in", "dolly_out", "pan_left", "pan_right", "whip_pan", "
 Location = Literal["rooftop", "street", "classroom", "corridor", "alley", "forest", "bedroom"]
 Angle = Literal["eye", "low", "high"]
 Predicate = Literal["status", "injury", "has", "lost", "knows", "relationship", "location"]
-Genre = Literal["action", "fantasy", "thriller", "comedy", "romance", "drama", "horror", "slice of life"]
+Genre = Literal["action", "fantasy", "thriller", "comedy", "romance", "drama", "horror", "mystery", "sci-fi", "slice of life"]
 Sfx = Literal["none", "impact", "whoosh", "heartbeat", "wind"]
 
 
@@ -54,11 +54,14 @@ class StoryStateHandoff(Strict):
     """Everything the next clip needs, and nothing else."""
     segment: int
     summary: str
-    location: Location = "rooftop"
+    place: str = ""
+    location: Location = "street"
     mood: Mood = "night"
     present: list[str] = []
     last_line: str = ""
     open_threads: list[str] = []
+    answered: str = ""  # the older question this clip closed
+    question: str = ""  # the new one it opened
 
 
 class CastMember(Strict):
@@ -73,13 +76,14 @@ class PanelBlueprint(Strict):
     framing: Framing
     angle: Angle = "eye"
     camera: Camera = "dolly_in"
-    location: Location = "rooftop"
+    place: str = Field(default="", max_length=60)  # where the story says it is, in its own words
+    location: Location = "street"  # the 3D stage that comes closest
     mood: Mood = "night"
     cast: list[CastMember] = Field(default=[], max_length=2)
     speaker: str | None = None
     line: str = Field(default="", max_length=140)
     sfx: Sfx = "none"
-    action: str = Field(default="", max_length=160)
+    peak: bool = False  # the reversal: a splash page in the book, the impact shot in the video
     seed: int = 1
 
     @model_validator(mode="after")

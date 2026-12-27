@@ -1,4 +1,4 @@
-import dataclasses, os, signal, sqlite3, subprocess, sys, threading, time
+import os, signal, sqlite3, subprocess, sys, threading, time
 from pathlib import Path
 import numpy as np, psutil, pytest, soundfile as sf
 from pydantic import ValidationError
@@ -143,7 +143,7 @@ def test_memory_over_time(tmp_path):
 
 
 def test_repairs_and_template(tmp_path):
-    raw = dict(action="x", framing="clash", angle="eye", location="street", mood="night", speaker="ghost", line=' "Run" ', sfx="none", cast=[{"id": "jin", "pose": "stand", "emotion": "calm"}, {"id": "ghost", "pose": "stand", "emotion": "calm"}])
+    raw = dict(framing="clash", angle="eye", location="street", mood="night", speaker="ghost", line=' "Run" ', sfx="none", cast=[{"id": "jin", "pose": "stand", "emotion": "calm"}, {"id": "ghost", "pose": "stand", "emotion": "calm"}])
     p = finish_panel(raw, 0, 1, {"jin"}, None)
     assert p.framing == "medium" and [c.id for c in p.cast] == ["jin"] and p.line == "Run." and p.speaker == "narrator"
     l = Lore(Blackboard(tmp_path / "b.db"))
@@ -238,7 +238,7 @@ def test_new_story_starts_on_a_computer_with_a_card(tmp_path):
     """The test machines have no card, so the first step once crashed only for people who had one."""
     s = Swarm(tmp_path / "s", probe(vram_gb=6), say=lambda x: None)
     s.request(1, "A baker finds a map in the flour", 1)
-    s.p = dataclasses.replace(s.p, llm="none")  # no model: the sample cast is used
+    s.lore.ensure_bible = lambda w, text: s.lore.load_bible(ROOT / "config/series_bible.yaml")  # stands in for the model
     try:
         brief, _ = s.do_lore({"segment": 1, "payload": {"text": "A baker finds a map in the flour"}})
         assert brief["cast"] and s.gpu.loads == ["board"]
