@@ -16,7 +16,7 @@ echo "Getting Bear"
 if [[ -f "$source" ]]; then cp "$source" "$tmp/bear.tgz"; else curl -fsSL --retry 4 "$source" -o "$tmp/bear.tgz"; fi
 tar -xzf "$tmp/bear.tgz" -C "$app" --strip-components=1
 echo "Preparing Python and its parts"
-uv sync -q --project "$app" --locked --no-dev --no-install-project --python 3.12
+uv sync -q --project "$app" --locked --no-dev --no-install-project --managed-python --python 3.12  # some Macs ship a Python that cannot load the memory search
 printf '#!/usr/bin/env bash\ncd "%s" && exec .venv/bin/python -m swarm "$@"\n' "$app" > "$HOME/.local/bin/bear"; chmod +x "$HOME/.local/bin/bear"
 if [[ -n "${BEAR_NO_MODELS:-}" ]]; then "$HOME/.local/bin/bear" setup --check
 else echo "Looking at this computer, then downloading what it needs (about 8 GB, once; a stopped download carries on)"; "$HOME/.local/bin/bear" setup --clone --listen; fi

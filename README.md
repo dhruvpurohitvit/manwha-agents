@@ -17,7 +17,7 @@ No administrator rights are needed. Everything goes into `%LOCALAPPDATA%\Bear`: 
 curl -fsSL https://raw.githubusercontent.com/dhruvpurohitvit/manwha-agents/main/install.sh | bash
 bear
 ```
-**With [uv](https://docs.astral.sh/uv)**, without installing: `uvx --from git+https://github.com/dhruvpurohitvit/manwha-agents bear`
+**With [uv](https://docs.astral.sh/uv)**, without installing: `uvx --managed-python --from git+https://github.com/dhruvpurohitvit/manwha-agents bear`
 
 `bear` opens the studio in your browser. Type a sentence or hold the button and speak. An NVIDIA card with 6 GB or more is strongly advised: without one Bear still works, but painting a single panel takes many minutes.
 
