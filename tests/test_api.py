@@ -68,7 +68,7 @@ class StandIn:
         if not self.lore.characters():
             with self.b.tx() as c:
                 for i, n, r, v, look in (("jin", "Jin", "protagonist", "deep_lead", "a tall young man, short black hair"), ("hana", "Hana", "ally", "soft_female", "a young woman, silver hair in a bun"), ("mr_oh", "Mr Oh", "antagonist", "older_man", "an old man, round glasses")):
-                    c.execute("INSERT OR REPLACE INTO characters VALUES(?,?)", (i, CharacterSheet(id=i, name=n, role=r, voice=v, look=look, outfit="a long navy coat", traits=["stubborn", "loyal"]).model_dump_json()))
+                    c.execute("INSERT OR REPLACE INTO characters(id,sheet) VALUES(?,?)", (i, CharacterSheet(id=i, name=n, role=r, voice=v, look=look, outfit="a long navy coat", traits=["stubborn", "loyal"]).model_dump_json()))
             self.lore.add_fact(Fact(subject="jin", predicate="has", object="the key to the lighthouse"))
         return {}, []
 

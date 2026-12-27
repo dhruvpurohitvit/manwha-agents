@@ -56,3 +56,20 @@ def test_scenery_and_far_figures_need_no_face(tmp_path, monkeypatch):
     a, asked = studio(tmp_path, monkeypatch, ([None], [None]))
     r = a.draw(P(framing="wide"), 640, 360, tmp_path / "p", {"ann": ANN})
     assert len(asked) == 2 and r["faces"] == [None]
+
+
+def test_a_redrawn_face_keeps_the_light_of_the_scene():
+    rng = np.random.default_rng(1)
+    dark = np.full((200, 200, 3), (30, 50, 90), np.uint8)
+    bleached = np.clip(245 + rng.integers(-40, 10, (200, 200, 3)), 0, 255).astype(np.uint8)
+    out = visual.relight(bleached, dark)
+    assert np.abs(out.mean((0, 1)) - dark.mean((0, 1))).max() < 6 and out.std() > 8  # the old light, the new lines
+
+
+def test_over_the_shoulder_shows_one_reference_and_one_face(tmp_path, monkeypatch):
+    bo = ANN.model_copy(update={"id": "bo", "name": "Bo", "look": "a bald man"})
+    a, asked = studio(tmp_path, monkeypatch, FACE)
+    two = [CastMember(id="bo"), CastMember(id="ann")]
+    r = a.draw(P(framing="over_shoulder", cast=two), 640, 360, tmp_path / "p", {"ann": ANN, "bo": bo})
+    assert asked[1][4] == 1 and "back of the head of Bo, a bald man" in asked[1][0] and "Exactly one face" in asked[1][0]
+    assert r["faces"] == [None, FACE[0][0]] and not (tmp_path / "cast/bo.png").exists()

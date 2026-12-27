@@ -109,7 +109,7 @@ def grade(im: np.ndarray, g: dict, seed: int) -> np.ndarray:
 
 SHOT = {"wide": "Wide establishing shot: full bodies, small in the frame, a lot of detailed surroundings",
         "medium": "Medium shot from the waist up",
-        "over_shoulder": "Over-the-shoulder shot of two people talking",
+        "over_shoulder": "Over-the-shoulder shot. In front, cut off by the edge of the frame, only the dark blurred shoulder and back of the head of {behind}. Behind that, one person faces us from the waist up",
         "close": "Close-up of the head and shoulders",
         "extreme_close": "Extreme close-up: only the eyes and the bridge of the nose fill the whole frame",
         "action": "Dynamic action shot with extreme foreshortening, limbs and fists rushing at the camera, motion blur streaks and flying debris"}
@@ -166,6 +166,13 @@ class Eyes:
         return boxes, like
 
 
+def relight(new: np.ndarray, old: np.ndarray) -> np.ndarray:
+    """Keep the new lines but the old light and colour: the painter likes to bleach a face when it sees only a crop."""
+    a, b = new.astype(np.float32), old.astype(np.float32)
+    soft = lambda x: cv2.GaussianBlur(x, (0, 0), max(new.shape[:2]) / 14)
+    return np.clip(a + soft(b) - soft(a), 0, 255).round().astype(np.uint8)
+
+
 class Artist:
     """One reference drawing per character, made once per series. Every panel is painted from it, so the person stays the same."""
     name = "painted"
@@ -184,18 +191,26 @@ class Artist:
         return read_image(f)[..., :3]
 
     def words(self, p: PanelBlueprint, sheets: dict[str, CharacterSheet], world: str) -> str:
-        st, cast = style(), [c for c in p.cast if c.id in sheets]
-        n = ["Nobody is visible.", "There is exactly one person.", "There are exactly two people."][len(cast)]
-        behind = p.framing == "over_shoulder" and len(cast) == 2 and next((c.id for c in cast if c.id != p.speaker), None)
-        people = " ".join(f"{'The person' if len(cast) == 1 else ['The first person', 'The second person'][i]} is the one from {'the reference image' if len(cast) == 1 else 'image ' + str(i + 1)}: {who(sheets[c.id])}; expression: {st['feel'].get(c.emotion, c.emotion)}. Same face, hair and clothes as in the reference, in a new pose." + (" Seen only from behind, large and dark at the edge of the frame, face hidden." if c.id == behind else " Faces us." if behind else "") for i, c in enumerate(cast))
-        shot = SHOT["medium" if p.framing == "over_shoulder" and not behind else p.framing]
+        st, cast, behind = style(), self.facing(p, sheets), self.behind(p, sheets)
+        n = ["Nobody is visible.", "There is exactly one person." if not behind else "Exactly one face is visible.", "There are exactly two people."][len(cast)]
+        people = " ".join(f"{'The person' if len(cast) == 1 else ['The first person', 'The second person'][i]}{' facing us' if behind else ''} is {sheets[c.id].name}, the one from {'the reference image' if len(cast) == 1 else 'image ' + str(i + 1)}: {who(sheets[c.id])}; expression: {st['feel'].get(c.emotion, c.emotion)}. Same face, hair and clothes as in the reference, in a new pose." for i, c in enumerate(cast))
+        shot = SHOT["medium" if p.framing == "over_shoulder" and not behind else p.framing].replace("{behind}", behind and f"{sheets[behind].name}, {sheets[behind].look}")
         return (f"One full-frame panel of a Korean action manhwa. {shot}. {ANGLE[p.angle]} {n} {people} What happens: {p.action or 'a tense silence'}. "
                 f"Place: {p.place}, in {world}. Lighting: {st['light'].get(p.mood, p.mood)}. {st['face'] + ' ' if cast and p.framing not in ('wide', 'action') else ''}{st['look']} {st['avoid']}")
+
+    @staticmethod
+    def behind(p: PanelBlueprint, sheets: dict) -> str:
+        """In an over-the-shoulder shot, the listener is seen from behind. With a reference drawing the painter would show that face as well."""
+        two = [c.id for c in p.cast if c.id in sheets]
+        return next((i for i in reversed(two) if i != p.speaker), "") if p.framing == "over_shoulder" and len(two) == 2 else ""
+
+    def facing(self, p: PanelBlueprint, sheets: dict) -> list:
+        return [c for c in p.cast if c.id in sheets and c.id != self.behind(p, sheets)]
 
     def draw(self, p: PanelBlueprint, w: int, h: int, out: Path, sheets: dict, world: str = "") -> dict:
         """Paint, then measure: the right number of faces, and each one is the right person. A miss is painted once more, and the better one kept."""
         out.mkdir(parents=True, exist_ok=True)
-        k, cast = self.side / max(w, h), [c.id for c in p.cast if c.id in sheets]
+        k, cast = self.side / max(w, h), [c.id for c in self.facing(p, sheets)]
         cards = [self.card(sheets[i]) for i in cast]
         need = {"close": 1, "medium": len(cast), "over_shoulder": 1}.get(p.framing, 0) if cast else 0
         best = None
@@ -215,7 +230,7 @@ class Artist:
             ch = cw * H / W
             x, y = int(np.clip((b[0] + b[2]) / 2 * W - cw / 2, 0, W - cw)), int(np.clip((b[1] + .42 * (b[3] - b[1])) * H - ch / 2, 0, H - ch))
             crop = cv2.resize(im[y:y + int(ch), x:x + int(cw)], (W, H), interpolation=cv2.INTER_CUBIC)
-            im = PAINTER.paint(f"Redraw this same extreme close-up of the eyes with very fine ink lines and detailed irises. Same person, same expression, same light, same framing. {style()['face']} {style()['avoid']}", W, H, p.seed, [crop])
+            im = relight(PAINTER.paint(f"Redraw this same extreme close-up of the eyes with very fine ink lines and detailed irises. Same person, same expression, same light, same framing. {style()['face']} {style()['avoid']}", W, H, p.seed, [crop]), crop)
             boxes = [None] * len(boxes)
         for b in boxes if p.framing != "extreme_close" else []:
             if b and 40 < (b[2] - b[0]) * W < 260:  # a small face gets few pixels, so it is drawn again larger
@@ -228,6 +243,8 @@ class Artist:
             if n is not None and boxes[n] and (boxes[n][2] - boxes[n][0]) * W > 60:
                 save(name, self.redraw(im, boxes[n], f"Same picture, same person, same drawing style, but {change}. Change nothing else.", 384, p.seed))
                 art[name] = str(out / f"{name}.png")
+        every = [c.id for c in p.cast if c.id in sheets]  # boxes in the order of the whole cast
+        art["faces"], art["likeness"] = ([dict(zip(cast, x, strict=True)).get(i) for i in every] for x in (boxes, like))
         return {"talk": None, "blink": None} | art
 
     @staticmethod
@@ -239,6 +256,7 @@ class Artist:
         crop = im[y:y + s, x:x + s]
         new = cv2.resize(PAINTER.paint(prompt, size, size, seed, [cv2.resize(crop, (size, size), interpolation=cv2.INTER_CUBIC)]), (s, s), interpolation=cv2.INTER_AREA)
         r = np.hypot(*np.meshgrid(np.linspace(-1, 1, s), np.linspace(-1, 1, s)))
+        new = relight(new, crop)
         m = np.clip((.9 - r) / .3, 0, 1).astype(np.float32)[..., None]
         out = im.copy()
         out[y:y + s, x:x + s] = (crop * (1 - m) + new * m).round().astype(np.uint8)

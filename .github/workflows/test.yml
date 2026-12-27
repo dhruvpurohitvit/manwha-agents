@@ -9,7 +9,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - run: uv sync --locked --python 3.12 && uv run ruff check && uvx --with types-PyYAML mypy swarm && uv run pytest -q
+      - run: uv sync --locked --python 3.12 && uv run ruff check && uvx --with types-PyYAML mypy swarm && uv run pytest -v --durations=8 -o faulthandler_timeout=240
   windows:  # the real one-line installer, without the 8 GB of models
     runs-on: windows-latest
     timeout-minutes: 30
@@ -24,4 +24,4 @@ jobs:
           & "$env:LOCALAPPDATA\Bear\bear.cmd" doctor
           $env:Path = "$env:LOCALAPPDATA\Bear\ffmpeg\bin;$HOME\.local\bin;$env:Path"
           Set-Location "$env:LOCALAPPDATA\Bear\app"; uv sync -q --locked --no-install-project --python 3.12
-          .venv\Scripts\python.exe -m pytest -q; exit $LASTEXITCODE
+          .venv\Scripts\python.exe -m pytest -v --durations=8 -o faulthandler_timeout=240; exit $LASTEXITCODE
