@@ -803,6 +803,9 @@ def write_segment(w: Writer, brief: dict, n: int, seed: int, note=lambda s: None
         raw = direct(rows, brief, plan)
     panels: list[PanelBlueprint] = []
     for i, r in enumerate(raw):
+        if r["framing"] == "wide" and len(r["cast"]) == 1:  # whoever the picture's text names must get their own reference drawing
+            named = [c.split(":")[0] for c in brief["cast"] if re.search(rf"\b{re.escape(c.split(': ')[1].split(',')[0])}\b", r["action"])]
+            r["cast"] = (r["cast"] + [{"id": n, "emotion": "calm"} for n in named if n in allowed and n != r["cast"][0]["id"]])[:2]
         panels.append(finish_panel(r, i, seed, allowed, panels[-1] if panels else None))
     lines = [p.line for p in panels if p.line and p.speaker != "narrator"]
     h = StoryStateHandoff(segment=brief["segment"], summary=head["summary"], place=panels[-1].place, mood=plan["beats"][-1]["mood"] if plan["beats"] else panels[-1].mood, present=sorted({c.id for p in panels[-6:] for c in p.cast}), last_line=lines[-1] if lines else "", open_threads=brief["threads"],

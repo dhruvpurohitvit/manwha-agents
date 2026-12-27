@@ -230,7 +230,7 @@ class Artist:
             ch = cw * H / W
             x, y = int(np.clip((b[0] + b[2]) / 2 * W - cw / 2, 0, W - cw)), int(np.clip((b[1] + .42 * (b[3] - b[1])) * H - ch / 2, 0, H - ch))
             crop = cv2.resize(im[y:y + int(ch), x:x + int(cw)], (W, H), interpolation=cv2.INTER_CUBIC)
-            im = relight(PAINTER.paint(f"Redraw this same extreme close-up of the eyes with very fine ink lines and detailed irises. Same person, same expression, same light, same framing. {style()['face']} {style()['avoid']}", W, H, p.seed, [crop]), crop)
+            im = relight(PAINTER.paint(f"Redraw this same extreme close-up of the eyes with very fine ink lines and detailed irises. The person: {sheets[cast[0]].look}, {sheets[cast[0]].face}. Same person, same expression, same light, same framing. {style()['face']} {style()['avoid']}", W, H, p.seed, [crop]), crop)
             boxes = [None] * len(boxes)
         g, art = style().get("grade"), {"backend": self.name, "faces": boxes, "likeness": like, "picture": str(out / "panel.png")}
         save = lambda name, x: write_image(out / f"{name}.png", grade(x, g, p.seed) if g else x)
