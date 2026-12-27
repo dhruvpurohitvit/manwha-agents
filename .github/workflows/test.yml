@@ -7,36 +7,21 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: {node-version: 22}
       - uses: astral-sh/setup-uv@v5
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - run: npm ci --prefix renderer && uv venv --python 3.12 && uv pip install -r requirements.txt pytest
-      - run: .venv/bin/python -m pytest -q
-  windows:  # the real one-line installer, then one short clip with real voices and no GPU
+      - run: uv sync --locked --python 3.12 && uv run ruff check && uv run pytest -q
+  windows:  # the real one-line installer, without the 8 GB of models
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
-      - run: choco install ffmpeg -y --no-progress
-      - name: Install with install.ps1
-        shell: pwsh
+      - name: Install with install.ps1, then run the tests in the installed copy
+        shell: powershell
         run: |
           git archive --format=zip --prefix=bear/ -o $env:TEMP\src.zip HEAD
-          $env:BEAR_SOURCE = "$env:TEMP\src.zip"
+          $env:BEAR_SOURCE = "$env:TEMP\src.zip"; $env:BEAR_NO_MODELS = 1; $env:BEAR_NO_OPEN = 1
           ./install.ps1
-      - name: Make a clip
-        shell: pwsh
-        run: |
           & "$env:LOCALAPPDATA\Bear\bear.cmd" doctor
-          & "$env:LOCALAPPDATA\Bear\bear.cmd" make "Jin returns to the rooftop to face Min" --panels 3 --size 640x360 --project projects/ci
-          if ($LASTEXITCODE) { Get-Content "$env:LOCALAPPDATA\Bear\app\renderer\service.log"; exit 1 }
-      - name: Tests
-        shell: pwsh
-        run: |
-          cd "$env:LOCALAPPDATA\Bear\app"; uv pip install -q --python .venv\Scripts\python.exe pytest
-          .venv\Scripts\python.exe -m pytest -q
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: {name: windows-clip, path: "~/AppData/Local/Bear/app/projects/ci/episode.mp4"}
+          $env:Path = "$env:LOCALAPPDATA\Bear\ffmpeg\bin;$HOME\.local\bin;$env:Path"
+          Set-Location "$env:LOCALAPPDATA\Bear\app"; uv sync -q --locked --no-install-project --python 3.12
+          .venv\Scripts\python.exe -m pytest -q; exit $LASTEXITCODE

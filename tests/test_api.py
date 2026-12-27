@@ -75,7 +75,7 @@ class StandIn:
     def do_board(self, t):
         for note in ("plan", "dialogue", "shots"):
             self.b.con.execute("INSERT INTO log VALUES(?,?,'now',?)", (time.time(), t["key"], note))
-            time.sleep(self.slow * 2)
+            time.sleep(self.slow * 6)
         s, n, kids = t["key"][:5], t["payload"]["panels"], []
         self.lore.save_handoff(StoryStateHandoff(segment=t["segment"], summary="Jin finds the lighthouse door open, and somebody has already lit the lamp.", open_threads=["Who lit the lamp?"]))
         for i in range(n):

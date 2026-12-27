@@ -10,14 +10,16 @@ Type one sentence. Bear writes, draws, voices and films a coloured manhwa on you
 irm https://raw.githubusercontent.com/dhruvpurohitvit/manwha-agents/main/install.ps1 | iex
 bear
 ```
-**Linux or macOS** (needs Node and FFmpeg):
+No administrator rights are needed. Everything goes into `%LOCALAPPDATA%\Bear`: Python, FFmpeg, and the free models that suit your graphics card (about 8 GB, once).
+
+**Linux or macOS** (needs FFmpeg):
 ```bash
 curl -fsSL https://raw.githubusercontent.com/dhruvpurohitvit/manwha-agents/main/install.sh | bash
 bear
 ```
-The first setup downloads about 2 GB, or about 7.5 GB with a graphics card, because the painted art comes with it. `bear` opens the studio in your browser.
+**With [uv](https://docs.astral.sh/uv)**, without installing: `uvx --from git+https://github.com/dhruvpurohitvit/manwha-agents bear`
 
-With a graphics card (Windows or Linux) new series are **painted**: a hidden 3D scene only sets pose, camera and layout, and a small local image model inks and paints the panel over it. Without one, Bear uses the simpler 3D look, because painting takes minutes per panel on a processor (`bear setup --paint` and `--art painted` still allow it). `bear setup --light` skips the painter. A series keeps the look it started with, so use a new `--project` name to change it. The style is set in `config/style_presets.yaml`: `gritty` or `clean`.
+`bear` opens the studio in your browser. Type a sentence or hold the button and speak. An NVIDIA card with 6 GB or more is strongly advised: without one Bear still works, but painting a single panel takes many minutes.
 
 ## Use it from the terminal
 ```bash
