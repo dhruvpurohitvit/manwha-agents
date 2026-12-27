@@ -427,7 +427,8 @@ def animate(p: PanelBlueprint, art: dict, out: Path, w: int, h: int, fps: int, f
     if faces:
         f = faces[s["who"]] if 0 <= s["who"] < len(faces) else faces[0]
         s["focus"] = ((f[0] + f[2]) / 2, (f[1] + f[3]) / 2)
-    r, tmp, info, luma, err = renderer(s, w, h), out.with_suffix(".tmp.mp4"), {}, [], b""
+    r, tmp, luma, err = renderer(s, w, h), out.with_suffix(".tmp.mp4"), [], b""
+    info: dict = {}
     try:
         clean = r.frame(calm, letters=False)[..., :3].copy()
         bub = word = None

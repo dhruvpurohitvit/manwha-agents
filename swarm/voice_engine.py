@@ -165,7 +165,8 @@ class Kokoro:
     def style(base: str) -> np.ndarray:
         """One voice, or a blend such as am_onyx*0.6+am_fenrir*0.4. The first one sets the language."""
         mix = [(n.strip(), float(w or 1)) for n, _, w in (p.partition("*") for p in base.split("+"))]
-        return (sum(w * Kokoro.m.get_voice_style(n) for n, w in mix) / sum(w for _, w in mix)).astype(np.float32)
+        total: Any = sum(w * Kokoro.m.get_voice_style(n) for n, w in mix)
+        return (total / sum(w for _, w in mix)).astype(np.float32)
 
 
 class Chatterbox:
