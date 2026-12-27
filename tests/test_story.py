@@ -195,7 +195,7 @@ def test_an_answer_that_copies_the_instructions_is_asked_again(monkeypatch):
 def test_shots_vary_and_red_light_is_rare(lore):
     f = Fake(plan(["Noodle kitchen with a red stove", "Kitchen with the red stove", "Harbour road", "The road at the harbour"]), scene())
     for i, x in enumerate(f.out[-1]["panels"]):
-        x |= {"feels": "angry", "does": f"throws a {THINGS[i]} at Ravi"}
+        x |= {"feels": "angry", "does": f"throws {THINGS[i]} {THINGS[-i]}s at Ravi"}
     brief = lore.brief(1, "Asha hides the plant")
     brief["series"]["genre"] = "action"
     steps = []
