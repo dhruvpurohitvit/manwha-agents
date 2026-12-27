@@ -1,6 +1,6 @@
 """bear: the command line."""
 from __future__ import annotations
-import argparse, dataclasses, hashlib, json, shutil, sys, time
+import argparse, contextlib, dataclasses, hashlib, json, shutil, sys, time
 from pathlib import Path
 import httpx, yaml
 from . import MODELS, ROOT
@@ -58,14 +58,14 @@ def setup(a) -> None:
         c = m["chatterbox"]
         for f in ["tokenizer.json"] + [f"onnx/{k}_{c['dtype']}.onnx{s}" for k in ("speech_encoder", "embed_tokens", "language_model", "conditional_decoder") for s in ("", "_data")]:
             fetch(hf(c["repo"], f), MODELS / "chatterbox" / f)
+    if a.paint and sys.platform == "darwin":
+        sys.exit("painted art is set up for Windows and Linux only")
     paint = a.paint or p.gpu_slots > 0 and not a.light and sys.platform != "darwin"
     if paint:
         c = m["painter"]
         for f in c["files"].values():
             fetch(hf(f["repo"], f["file"]), MODELS / "painter" / Path(f["file"]).name)
-        name = c["engine"].get("win" if sys.platform == "win32" else "linux")
-        if sys.platform == "darwin":
-            sys.exit("painted art is set up for Windows and Linux only")
+        name = c["engine"]["win" if sys.platform == "win32" else "linux"]
         pack = MODELS / "packs" / name
         fetch(f"https://github.com/leejet/stable-diffusion.cpp/releases/download/{c['tag']}/{name}", pack)
         unpack(pack, MODELS / "painter/engine")
@@ -76,15 +76,13 @@ def setup(a) -> None:
 def make(a) -> int:
     from .swarm_runner import Swarm
     d, clone = Path(a.project), dict(x.split("=", 1) for x in a.voice or [])
-    s = Swarm(d, probe(), tuple(map(int, a.size.split("x"))) if a.size else None, a.art, clone or None)
+    s = Swarm(d, probe(), tuple(map(int, a.size.split("x"))) if a.size else None, clone or None)
     if a.bible:
         s.lore.load_bible(ROOT / "config/series_bible.yaml" if a.bible == "default" else a.bible)
     if a.cmd == "resume":
         s.b.revive()
     else:
-        last = s.b.con.execute("SELECT COALESCE(MAX(segment),0) FROM tasks").fetchone()[0]
-        for i in range(a.clips):
-            s.request(last + 1 + i, a.story, a.panels, a.seed)
+        s.plan(a.mode, a.story, a.seed, a.parts)
     t = time.time()
     ok = s.run()
     for x in s.b.dead():
@@ -110,18 +108,21 @@ def main() -> int:
     for n, h in (("make", "write, draw, voice and join new clips; run it again to continue the story"), ("resume", "carry on after a stop or a failure")):
         x = sub.add_parser(n, help=h)
         if n == "make":
-            x.add_argument("story")
-        x.add_argument("--clips", type=int, default=1)
-        x.add_argument("--panels", type=int, default=24)
+            x.add_argument("story", nargs="?", default="", help="one sentence; leave it out to carry on from the last moment")
+            x.add_argument("--mode", choices=("page", "clip", "chapter", "arc"), default="clip", help="one page, a one-minute clip, a full chapter, or a 30-minute arc")
+            x.add_argument("--parts", type=int, default=0, help="how many parts to make, instead of the usual number for the mode")
         x.add_argument("--project", default="projects/default")
         x.add_argument("--bible", help="your own cast file, or: default. Without it Bear invents a cast from your sentence")
         x.add_argument("--size", help="for example 720x1280 for vertical")
-        x.add_argument("--art", choices=["toon3d", "painted"])
         x.add_argument("--voice", action="append", metavar="ROLE=VOICE", help="use a saved clone, e.g. jin=me or *=me")
         x.add_argument("--seed", type=int, default=1)
     x = sub.add_parser("book", help="turn a series into a print PDF, an e-book and a reader that plays its videos")
     x.add_argument("--project", default="projects/default")
     x.add_argument("--bleed", action="store_true", help="add 0.125 inch around the PDF pages for a printer to cut off")
+    x = sub.add_parser("bench", help="make one real clip and print the speed and memory this computer reached")
+    x.add_argument("--project", default="projects/bench")
+    x.add_argument("--mode", choices=("page", "clip", "chapter"), default="clip")
+    sub.add_parser("mcp", help="let an AI assistant drive Bear (Model Context Protocol)")
     x = sub.add_parser("ideas", help="story ideas from what is new in the world (goes online)")
     x.add_argument("topic", nargs="?", default="", help="for example: deep sea, chess, old trains")
     x = sub.add_parser("clone", help="save a voice you have permission to use")
@@ -147,14 +148,22 @@ def main() -> int:
             threading.Timer(1.5, webbrowser.open, (url,)).start()
         print("Bear is at", url, "(Ctrl+C to stop)")
         uvicorn.run(build(), host="127.0.0.1", port=a.port, log_level="warning")
+    elif a.cmd == "bench":
+        from .bench import bench
+        print(json.dumps(bench(Path(a.project), a.mode), indent=1))
+    elif a.cmd == "mcp":
+        from .mcp_server import server
+        server.run()
     elif a.cmd == "ideas":
         from .scout import ideas
         from .storyboard import Writer
+        from .vram_mutex import VramMutex
         p = probe()
         try:
-            for x in ideas(Writer(p.llm, p.ctx, p.gpu_slots > 0), a.topic):
-                print(f"\n{x['idea']}\n  from: {x['from']}")
-        except (RuntimeError, httpx.HTTPError) as e:
+            with VramMutex(MODELS / "gpu.db").lease("bear", timeout=5) if p.gpu_slots else contextlib.nullcontext():  # never two models on one card
+                for x in ideas(Writer(p.llm, p.ctx, p.gpu_slots > 0), a.topic):
+                    print(f"\n{x['idea']}\n  from: {x['from']}")
+        except (RuntimeError, TimeoutError, httpx.HTTPError) as e:
             sys.exit(f"no ideas: {e}")
         print('\nLike one?  bear make "paste it here" --project new-name')
     elif a.cmd == "setup":

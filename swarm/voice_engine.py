@@ -113,6 +113,8 @@ class Registry:
         if np.sqrt((x ** 2).mean()) < .005 or (np.abs(x) > .999).mean() > .002:
             raise ValueError("the recording is too quiet or distorted")
         d = self.root / vid
+        if (d / "voice.json").is_file():
+            raise ValueError(f"there is already a voice called {vid}: delete it first or choose another name")
         p = VoiceProfile(id=vid, kind="clone", reference=str(d / "reference.wav"), speaker_name=speaker_name, consent=consent and f"{consent} ({time.strftime('%Y-%m-%d')})")
         d.mkdir(parents=True, exist_ok=True)
         g = np.gcd(RATE, r)

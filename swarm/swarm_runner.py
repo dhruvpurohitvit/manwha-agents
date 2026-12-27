@@ -17,7 +17,10 @@ from .storyboard import Writer, extract, write_segment
 from .voice_engine import Chatterbox, Registry, save, speak
 from .vram_mutex import Paused, VramMutex, release_memory, stop_leftovers
 
-ROLE = {"lore": "Lorekeeper", "board": "Showrunner", "art": "Visual forager", "voice": "Voice", "move": "Animator", "check": "Critic", "join": "Assembler"}
+# How much to make in one go: parts, and panels in each part. The film speed of a part is about 2.5 seconds a panel.
+MODES = {"page": (1, 5), "clip": (1, 22), "chapter": (6, 22), "arc": (33, 22)}
+CARRY_ON = "Continue from the last moment."
+ROLE = {"lore": "Scout", "board": "Showrunner", "art": "Painter", "voice": "Voice", "move": "Animator", "check": "Critic", "join": "Publisher"}
 
 
 class GpuStage:
@@ -67,7 +70,7 @@ class GpuStage:
 
 
 class Swarm:
-    def __init__(self, project: Path, profile: Profile, size: tuple[int, int] | None = None, backend: str | None = None, clone: dict[str, str] | None = None, voices: Path | None = None, say=print):
+    def __init__(self, project: Path, profile: Profile, size: tuple[int, int] | None = None, clone: dict[str, str] | None = None, voices: Path | None = None, say=print):
         self.dir, self.say = Path(project), say
         self.dir.mkdir(parents=True, exist_ok=True)
         # A series keeps its size, speed, artist and voices, so later clips always join.
@@ -79,31 +82,50 @@ class Swarm:
         if self.w % 2 or self.h % 2 or min(self.w, self.h) < 160:
             raise ValueError("the size must be even numbers of at least 160, for example 720x1280")
         self.p = profile = dataclasses.replace(profile, fps=old.get("fps", profile.fps))
-        self.clone, backend = old.get("clone", {}) if clone is None else clone, backend or old.get("art") or visual.best(profile.visual, profile.gpu_slots > 0)
-        tmp = f.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"size": [self.w, self.h], "fps": self.p.fps, "art": backend, "clone": self.clone}), encoding="utf8")
-        tmp.replace(f)
+        self.clone = old.get("clone", {}) if clone is None else clone
+        self.units = old.get("units", [])
+        self._save()
         self.b = Blackboard(self.dir / "board.db")
         self.lore = Lore(self.b)
         self.gpu = GpuStage(profile.gpu_slots, profile.multiplex, self.b.waiting)
-        self.art, self.reg = visual.get(backend, profile.gpu_slots > 0), Registry(voices or ROOT / "voices")
-        if hasattr(self.art, "unload"):
-            self.gpu.unload["art"] = self.art.unload
+        self.art, self.reg = visual.Artist(self.dir / "cast", 1024 if profile.gpu_slots else 768), Registry(voices or ROOT / "voices")
         self.stop, self.lock = threading.Event(), VramMutex(self.dir / "board.db")
 
+    def _save(self) -> None:
+        f = self.dir / "project.json"
+        tmp = f.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"size": [self.w, self.h], "fps": self.p.fps, "clone": self.clone, "units": self.units}), encoding="utf8")
+        tmp.replace(f)
+
     # ---- planning ----
+    def plan(self, mode: str, text: str = "", seed: int = 1, parts: int = 0) -> dict:
+        """Add a page, a clip, a chapter or a long arc after whatever is there already. Any mode can follow any other."""
+        n, panels = MODES[mode]
+        first = self.b.con.execute("SELECT COALESCE(MAX(segment),0) FROM tasks").fetchone()[0] + 1
+        if first == 1 and not text.strip():
+            raise ValueError("a new series needs one sentence to start from")
+        for i in range(parts or n):
+            # The author's words steer the first part. The parts after it follow from the story itself.
+            self.request(first + i, text.strip() if i == 0 and text.strip() else CARRY_ON, panels, seed)
+        u = {"mode": mode, "first": first, "last": first + (parts or n) - 1}
+        self.units.append(u)
+        self._save()
+        return u
+
     def request(self, segment: int, text: str, panels: int, seed: int = 1) -> None:
-        s = f"s{segment:04d}"
+        s, panels = f"s{segment:04d}", max(2, panels)
         before = [f"s{segment - 1:04d}/board"] if self.b.con.execute("SELECT 1 FROM tasks WHERE key=?", (f"s{segment - 1:04d}/board",)).fetchone() else []
         self.b.add(SwarmTask(key=f"{s}/lore", kind="lore", segment=segment, payload={"text": text}, needs=before, priority=10),
                    SwarmTask(key=f"{s}/board", kind="board", segment=segment, payload={"panels": panels, "seed": seed}, needs=[f"{s}/lore"], priority=10, gpu=True))
 
     # ---- the agents ----
     def do_lore(self, t):
-        if not self.lore.characters():  # first clip of a new series
-            w = Writer(self.p.llm, self.p.ctx, self.p.gpu_slots > 0)
-            with self.gpu.use("board", self.stop) if self.p.gpu_slots else contextlib.nullcontext():
+        w = Writer(self.p.llm, self.p.ctx, self.p.gpu_slots > 0)
+        with self.gpu.use("board", self.stop) if self.p.gpu_slots else contextlib.nullcontext():
+            if not self.lore.characters():  # first clip of a new series
                 self.lore.ensure_bible(w, t["payload"]["text"])
+            elif w.kind != "template":  # somebody new may walk in later
+                self.lore.join(w, t["segment"], t["payload"]["text"])
         self.lore.bring_back(t["segment"], t["payload"]["text"])
         return self.lore.brief(t["segment"], t["payload"]["text"]), []
 
@@ -122,7 +144,7 @@ class Swarm:
         kids, checks = [], []
         for p in panels:
             k, d = f"{s}/p{p.index:03d}", p.model_dump()
-            kids += [SwarmTask(key=f"{k}/art", kind="art", segment=t["segment"], payload={"panel": d}, priority=5, gpu=self.art.gpu),
+            kids += [SwarmTask(key=f"{k}/art", kind="art", segment=t["segment"], payload={"panel": d}, priority=5, gpu=True),
                      SwarmTask(key=f"{k}/voice", kind="voice", segment=t["segment"], payload={"panel": d}, priority=5),
                      SwarmTask(key=f"{k}/move", kind="move", segment=t["segment"], payload={"panel": d, "last": len(panels) - 1}, needs=[f"{k}/art", f"{k}/voice"], priority=6),
                      SwarmTask(key=f"{k}/check", kind="check", segment=t["segment"], payload={"panel": d}, needs=[f"{k}/move"], priority=7)]
@@ -140,7 +162,7 @@ class Swarm:
         about = self.lore.about()
         p.seed += 7919 * t["payload"].get("redo", 0)
         # One name per attempt: a slow, replaced worker can never overwrite newer art.
-        return self.art.draw(p, self.w, self.h, self._dir(t) / f"art-{t['token'][:8]}", sheets=self.lore.characters(), world="" if about["today"] == "yes" else about["world"]), []
+        return self.art.draw(p, self.w, self.h, self._dir(t) / f"art-{t['token'][:8]}", sheets=self.lore.characters(), world=about["world"]), []
 
     def do_voice(self, t):
         p = PanelBlueprint(**t["payload"]["panel"])
@@ -186,6 +208,7 @@ class Swarm:
         for i, x in enumerate(mv):  # the book is laid out from these
             shutil.copyfile(x["still"], self.dir / "clips" / s / "panels" / f"{i:03d}.jpg")
         strip(shots, [p.framing for p in panels], self.dir / "clips" / s / "strip.jpg")
+        self.lore.checkpoint(t["segment"], self.dir / "clips" / s / "checkpoint.json")
         return {"manifest": str(self.dir / "clips" / s / "manifest.json"), "seconds": m.seconds}, []
 
     # ---- running ----
@@ -265,6 +288,7 @@ class Swarm:
             self.stop.set()
             [x.join() for x in ths]
             self.gpu.close()
+            self.art.close()
         return not self.b.dead()
 
     def manifests(self) -> list[SegmentManifest]:
