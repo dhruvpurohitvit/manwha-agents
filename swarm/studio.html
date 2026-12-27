@@ -45,8 +45,8 @@ video{display:block;width:100%;max-height:70vh;background:#000;border:3px solid 
 <main>
 <ol id="hive" aria-label="What each worker is doing"></ol>
 <section><form id="f">
-<div id="named" hidden><label for="title" style="margin-top:0">Series title</label><input id="title" maxlength="40" placeholder="Last Bell" autocomplete="off"></div>
-<label for="story" id="ask">What happens first?</label><textarea id="story" required minlength="3" maxlength="600" placeholder="Jin returns to the rooftop to face Min about the night everyone forgot"></textarea>
+<div id="named" hidden><label for="title" style="margin-top:0">Series title</label><input id="title" maxlength="40" placeholder="Name your series" autocomplete="off"></div>
+<label for="story" id="ask">What happens first?</label><textarea id="story" required minlength="3" maxlength="600" placeholder="Any story, with your own people and places. Name them, or let Bear do it."></textarea>
 <div class="row"><div><label for="clips">Parts</label><input id="clips" type="number" min="1" max="60" value="1"></div><div><label for="panels">Panels in each</label><input id="panels" type="number" min="3" max="30" value="12"></div></div>
 <p class="note" id="est"></p>
 <div class="row"><div><label for="shape">Shape</label><select id="shape"><option value="0">Wide 16:9</option><option value="1">Phone 9:16</option></select></div><div><label for="voice">Voices</label><select id="voice"></select></div></div>
@@ -80,7 +80,7 @@ const SHORT={'Visual forager':'Artist'};
 function blank(){const b=$('blank'),here=S.busy&&S.project===P&&!fresh,k=here?'1':S.left||S.failed.length?'2':'0';if(b.dataset.k===k)return;b.dataset.k=k;const e=el('div',null,'empty');
 if(k==='2')e.append(el('p','This part is half made.','big'),el('p','Press Resume and Bear continues from the last finished step.'));
 else if(here)e.append(el('p','The hive is working.','big'),el('p','The first part appears here as soon as it is joined. You can leave this page open or close it; Bear keeps going.'));
-else{e.append(el('p','One sentence makes an episode.','big'),el('p','Write what happens, or start from one of these. Everything is made on this computer.'));for(const t of['Jin returns to the rooftop to face Min about the night everyone forgot','Hana finds proof that the missing night was real','Min warns Jin to stay away from the street after dark']){const x=el('button',t);x.type='button';x.onclick=()=>{$('story').value=t;$('go').focus()};e.append(x)}}
+else{e.append(el('p','One sentence makes an episode.','big'),el('p','Write what happens, or start from one of these. Everything is made on this computer.'));for(const t of['Two rival cooks must share one tiny kitchen to save their street','A mechanic on a dying space station hears from her dead brother','An old blind swordsman protects a runaway palace maid']){const x=el('button',t);x.type='button';x.onclick=()=>{$('story').value=t;$('go').focus()};e.append(x)}}
 b.replaceChildren(e)}
 function play(i,go=true){const v=$('v'),c=S.clips[i];v.dataset.rest='';if(v.dataset.whole==='1')v.currentTime=c.start+.01;else{v.src=`/media/${P}/${c.id}-clip.mp4`}if(go)v.play().catch(()=>{})}
 function draw(s){S=s;const work=s.busy&&s.project===P,other=s.busy&&s.project!==P,had=s.clips.length>0;
