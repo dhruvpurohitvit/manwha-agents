@@ -1,0 +1,13 @@
+;FFMETADATA1
+title=Secrets in Seoul
+comment=AI-generated story and voices
+[CHAPTER]
+TIMEBASE=1/1000
+START=0
+END=11033
+title=Part 1
+[CHAPTER]
+TIMEBASE=1/1000
+START=11033
+END=20000
+title=Part 2

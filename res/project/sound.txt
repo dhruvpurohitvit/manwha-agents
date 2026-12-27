@@ -1,0 +1,2 @@
+file '/home/runner/work/manwha-agents/manwha-agents/projects/proof/clips/s0001/mix.wav'
+file '/home/runner/work/manwha-agents/manwha-agents/projects/proof/clips/s0002/mix.wav'

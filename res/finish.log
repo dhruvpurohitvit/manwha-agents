@@ -1,0 +1,54 @@
+[0;93m2026-12-27 13:05:19.804119733 [W:onnxruntime:Default, device_discovery.cc:95 GetPciBusId] Skipping pci_bus_id for PCI path at "/sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/MSFT1000:00/5620e0c7-8062-4dce-aeb7-520c7ef76171" because filename "5620e0c7-8062-4dce-aeb7-520c7ef76171" did not match expected pattern of [0-9a-f]+:[0-9a-f]+:[0-9a-f]+[.][0-9a-f]+[m
+  Voice           s0001/p000/voice
+  Painter         s0001/p000/art
+  Painter         s0001/p001/art
+  Painter         s0001/p002/art
+  Painter         s0001/p003/art
+  Painter         s0001/p004/art
+  Painter         s0002/p000/art
+  Painter         s0002/p001/art
+  Painter         s0002/p002/art
+  Painter         s0002/p003/art
+  Painter         s0002/p004/art
+  Voice           s0001/p001/voice
+  Voice           s0001/p002/voice
+  Voice           s0001/p003/voice
+  Voice           s0001/p004/voice
+  Voice           s0002/p000/voice
+  Voice           s0002/p001/voice
+  Voice           s0002/p002/voice
+  Voice           s0002/p003/voice
+  Voice           s0002/p004/voice
+  Animator        s0001/p000/move
+  Critic          s0001/p000/check
+  Animator        s0001/p001/move
+  Critic          s0001/p001/check
+  Animator        s0001/p004/move
+  Critic          s0001/p004/check
+  Animator        s0001/p003/move
+  Critic          s0001/p003/check
+  Animator        s0001/p002/move
+  Critic          s0001/p002/check
+  Publisher       s0001/join
+  Animator        s0002/p004/move
+  Critic          s0002/p004/check
+  Animator        s0002/p003/move
+  Critic          s0002/p003/check
+  Animator        s0002/p002/move
+  Critic          s0002/p002/check
+  Animator        s0002/p001/move
+  Critic          s0002/p001/check
+  Animator        s0002/p000/move
+  Critic          s0002/p000/check
+  Publisher       s0002/join
+True {'file': 'projects/proof/episode.mp4', 'expected': 20.0, 'drift_ms': 0.0, 'seconds': 20.0, 'chapters': 2, 'video': 20.0, 'frames': 600, 'width': 1280, 'height': 720, 'fps': 30.0, 'time_base': '1/60000', 'audio': 20.0}
+s0001/p000/check {"panel": 0, "ok": true, "problems": [], "redo": [], "faces": 2}
+s0001/p001/check {"panel": 1, "ok": true, "problems": [], "redo": [], "faces": 1, "voice_seconds": 1.56}
+s0001/p002/check {"panel": 2, "ok": true, "problems": [], "redo": [], "faces": 0, "voice_seconds": 2.15}
+s0001/p003/check {"panel": 3, "ok": true, "problems": [], "redo": [], "faces": 1, "voice_seconds": 1.75}
+s0001/p004/check {"panel": 4, "ok": true, "problems": [], "redo": [], "faces": 1}
+s0002/p000/check {"panel": 0, "ok": true, "problems": [], "redo": [], "faces": 0}
+s0002/p001/check {"panel": 1, "ok": true, "problems": [], "redo": [], "faces": 1, "voice_seconds": 0.94}
+s0002/p002/check {"panel": 2, "ok": true, "problems": [], "redo": [], "faces": 1}
+s0002/p003/check {"panel": 3, "ok": true, "problems": [], "redo": [], "faces": 1, "voice_seconds": 1.72}
+s0002/p004/check {"panel": 4, "ok": true, "problems": [], "redo": [], "faces": 1, "voice_seconds": 1.45}

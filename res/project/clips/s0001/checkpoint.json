@@ -1,0 +1,95 @@
+{
+ "segment": 1,
+ "series": {
+  "title": "Secrets in Seoul",
+  "logline": "A broken piano tuner and a sharp-tongued violinist discover a secret that could change their lives.",
+  "genre": "romance",
+  "world": "Modern-day Seoul, where the rich and poor live side by side, and music is both art and power",
+  "today": "yes",
+  "notes": "Romance and secrets in Seoul. Ji-ho, 24, a broke piano tuner with long black hair, always polite. Sora, 26, a rich violinist with short red hair, sharp tongue. She does not know that he wrote her most famous song."
+ },
+ "handoff": {
+  "segment": 1,
+  "summary": "Ji-ho is frozen after Sora plays her song. The piano is tuned but not played.",
+  "place": "Sora's living room. A grand piano and a window with rain streaks",
+  "mood": "dusk",
+  "present": [
+   "jiho",
+   "sora"
+  ],
+  "last_line": "That's none of your business.",
+  "open_threads": [
+   "Who wrote Sora's most famous song?",
+   "Why does Ji-ho feel frozen when she plays it?"
+  ],
+  "answered": "",
+  "question": "How can Ji-ho know that Sora wrote her song?"
+ },
+ "characters": [
+  {
+   "id": "jiho",
+   "name": "Ji-ho",
+   "role": "protagonist",
+   "voice": "soft_female",
+   "look": "a 24-year-old woman, slim build, Korean, long straight black hair",
+   "body": "slim build",
+   "face": "Heart-shaped face, green eyes, small nose, a scar on the left cheek",
+   "outfit": "black jean jacket, black jeans, black leather boots, a worn-out piano tuning tool",
+   "traits": [
+    "the song",
+    "gentle"
+   ],
+   "gender": "she",
+   "want": "To find out who wrote her most famous song",
+   "talks": "Short, hesitant sentences. She speaks to herself often"
+  },
+  {
+   "id": "sora",
+   "name": "Sora",
+   "role": "antagonist",
+   "voice": "older_woman",
+   "look": "a 26-year-old woman, slim build, Korean, short red hair",
+   "body": "slim build",
+   "face": "Round face, blue eyes, small nose, a gold earring",
+   "outfit": "white tailored coat, charcoal trousers, black sneakers, a violin case",
+   "traits": [
+    "the piano",
+    "shy"
+   ],
+   "gender": "she",
+   "want": "To keep her past a secret",
+   "talks": "Short, sharp sentences. She speaks to others with coldness"
+  },
+  {
+   "id": "minho",
+   "name": "Min-ho",
+   "role": "ally",
+   "voice": "energetic_sidekick",
+   "look": "a 28-year-old man, average build, Korean, short dark brown hair",
+   "body": "average build",
+   "face": "Square face, brown eyes, straight nose, a tattoo on the wrist",
+   "outfit": "mustard yellow sweater, navy blue pants, black slippers, a piano tuning tool",
+   "traits": [
+    "The piano tuner",
+    "honest"
+   ],
+   "gender": "he",
+   "want": "To help Ji-ho find the truth",
+   "talks": "Long, thoughtful sentences. He speaks with kindness"
+  }
+ ],
+ "facts": [
+  {
+   "subject": "sora",
+   "predicate": "knows",
+   "object": "That jiho is not who she seems",
+   "since": 2,
+   "until": null
+  }
+ ],
+ "open": [
+  "Who wrote Sora's most famous song?",
+  "Why does Ji-ho feel frozen when she plays it?"
+ ],
+ "answered": []
+}

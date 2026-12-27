@@ -1,0 +1,2 @@
+file '/home/runner/work/manwha-agents/manwha-agents/projects/proof/clips/s0001/picture.mp4'
+file '/home/runner/work/manwha-agents/manwha-agents/projects/proof/clips/s0002/picture.mp4'
