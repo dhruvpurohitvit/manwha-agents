@@ -412,7 +412,7 @@ def finish_panel(raw: dict, i: int, seed: int, allowed: set[str], prev: PanelBlu
         cam = "dolly_in"
     sfx = "impact" if noise in HITS else "whoosh" if cam == "whip_pan" else raw["sfx"]
     delivery = "narration" if sp == "narrator" else raw.get("delivery", "speech")
-    return PanelBlueprint(index=i, seconds=round(max(1.3 if framing != "wide" else 1.9, .55 + .34 * len(line.split())), 2), framing=framing, angle=raw["angle"], camera=cam, delivery=delivery, noise=noise, action=raw.get("action", "")[:180],
+    return PanelBlueprint(index=i, seconds=round(max(1.3 if framing != "wide" else 1.9, .55 + .34 * len(line.split())), 2), framing=framing, angle=raw["angle"], camera=cam, delivery=delivery, noise=noise, action=raw.get("action", "").replace("_", " ")[:180],
                           peak=raw.get("peak", False), place=raw.get("place", "")[:80], mood=raw["mood"], cast=cast, speaker=sp, line=line, sfx=sfx, seed=seed * 1000 + i)
 
 
