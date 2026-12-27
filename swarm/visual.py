@@ -202,9 +202,12 @@ class Painted:
 
     def words(self, p: PanelBlueprint, sheets: dict, world: str = "") -> str:
         st = style()
-        who = " and ".join(", ".join(x for x in (getattr(sheets.get(c.id), "look", ""), getattr(sheets.get(c.id), "outfit", ""), st["feel"].get(c.emotion, c.emotion)) if x) for c in p.cast)
+        parts = [(getattr(sheets.get(c.id), "look", ""), getattr(sheets.get(c.id), "outfit", ""), st["feel"].get(c.emotion, c.emotion)) for c in p.cast]
+        who = " and ".join(", ".join(x for x in (look, wear and "wearing " + wear, feel) if x) for look, wear, feel in parts)
+        wear = " and ".join(w for _, w, _ in parts if w)
         return (f"Repaint this image as a finished panel of a Korean action manhwa. {'It shows ' + who + '. ' if who else ''}{PEOPLE[len(p.cast)]} "
-                "Do not zoom or crop: every person stays exactly the same size, in the same place and pose, seen from the same camera angle. Keep the hairstyle and hair colour; paint the clothes as described. "
+                "Do not zoom or crop: every person stays exactly the same size, in the same place and pose, seen from the same camera angle. Keep the hairstyle and hair colour. "
+                f"{'Completely replace the clothes in this image with: ' + wear + '. Remove any school uniform, bow, tie, vest or skirt that is not in that description. ' if wear else ''}"
                 f"{'Replace the blurred background with a detailed ' + p.location + ' that belongs in ' + world + '. ' if elsewhere(world) else ''}"
                 f"{st['face'] + ' ' if p.framing in ('close', 'medium') and p.cast else ''}{st['look']} Lighting: {st['light'].get(p.mood, p.mood)}. {st['avoid']}")
 
