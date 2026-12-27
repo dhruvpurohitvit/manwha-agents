@@ -76,7 +76,7 @@ def setup(a) -> None:
 def make(a) -> int:
     from .swarm_runner import Swarm
     d, clone = Path(a.project), dict(x.split("=", 1) for x in a.voice or [])
-    s = Swarm(d, probe(), tuple(map(int, a.size.split("x"))) if a.size else None, a.art, clone or None)
+    s = Swarm(d, probe(), tuple(map(int, a.size.split("x"))) if a.size else None, clone or None)
     if a.bible:
         s.lore.load_bible(ROOT / "config/series_bible.yaml" if a.bible == "default" else a.bible)
     if a.cmd == "resume":
@@ -116,7 +116,6 @@ def main() -> int:
         x.add_argument("--project", default="projects/default")
         x.add_argument("--bible", help="your own cast file, or: default. Without it Bear invents a cast from your sentence")
         x.add_argument("--size", help="for example 720x1280 for vertical")
-        x.add_argument("--art", choices=["toon3d", "painted"])
         x.add_argument("--voice", action="append", metavar="ROLE=VOICE", help="use a saved clone, e.g. jin=me or *=me")
         x.add_argument("--seed", type=int, default=1)
     x = sub.add_parser("book", help="turn a series into a print PDF, an e-book and a reader that plays its videos")
