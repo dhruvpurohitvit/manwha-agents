@@ -49,7 +49,7 @@ def unpack(pack: Path, to: Path) -> None:
         return
     tmp = to.with_name(to.name + ".part")
     shutil.rmtree(tmp, ignore_errors=True)
-    shutil.unpack_archive(pack, tmp, **({} if pack.name.endswith(".zip") else {"filter": "data"}))
+    shutil.unpack_archive(pack, tmp, filter=None if pack.name.endswith(".zip") else "data")
     for exe in tmp.rglob("*-server"):  # zip files forget which file is a program
         exe.chmod(0o755)
     tmp.replace(to)

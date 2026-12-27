@@ -87,7 +87,8 @@ def workers(b: Blackboard, live: bool) -> list[dict]:
 
 def pace(b: Blackboard, p: Profile) -> tuple[float, float | None]:
     """Measured seconds to paint one panel, and seconds left. No guess is made until three panels are painted."""
-    todo, spent = {}, {}
+    todo: dict[str, int] = {}
+    spent: dict[str, float] = {}
     for r in b.con.execute("SELECT kind,COUNT(*) n FROM tasks WHERE status IN('ready','leased') GROUP BY kind"):
         todo[r["kind"]] = r["n"]
     for r in b.con.execute("SELECT payload FROM tasks WHERE kind='board' AND status IN('ready','leased')"):  # parts that are not written yet
@@ -138,7 +139,8 @@ def build(projects: Path = HOME / "projects", voice_dir: Path | None = None) -> 
 
     def saved(name: str) -> dict:
         """What a series keeps between runs: title, picture size, and who speaks with which voice."""
-        d, out = folder(name), {"cast": {}, "units": []}
+        d = folder(name)
+        out: dict[str, Any] = {"cast": {}, "units": []}
         for f in ("project.json", "series.json"):  # the first belongs to the runner, the second to the studio
             if (d / f).is_file():
                 x = json.loads((d / f).read_text(encoding="utf8"))
@@ -427,9 +429,9 @@ def build(projects: Path = HOME / "projects", voice_dir: Path | None = None) -> 
     def panel(name: str, part: int, n: int, what: Literal["art", "page", "voice", "clip"]):
         """One file of one panel, found through the board. After the part is joined, the finished panel stands in for both pictures."""
         d, b = folder(name).resolve(), board(name)
-        kind, fields = {"art": ("art", ("picture",)), "page": ("move", ("still",)), "voice": ("voice", ("path",)), "clip": ("move", ("video",))}[what]
+        kind, field = {"art": ("art", "picture"), "page": ("move", "still"), "voice": ("voice", "path"), "clip": ("move", "video")}[what]
         r = (b.result(f"s{part:04d}/p{n - 1:03d}/{kind}") if b else None) or {}
-        f = next((Path(r[k]).resolve() for k in fields if r.get(k)), d / "none")
+        f = Path(r[field]).resolve() if r.get(field) else d / "none"
         if not f.is_file() and what in ("art", "page"):
             f = d / f"clips/s{part:04d}/panels/{n - 1:03d}.jpg"
         if not f.is_relative_to(d) or not f.is_file():
