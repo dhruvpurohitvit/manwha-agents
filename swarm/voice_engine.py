@@ -3,7 +3,8 @@ from __future__ import annotations
 import json, re, threading, time
 from pathlib import Path
 import numpy as np, soundfile as sf, yaml
-from scipy.signal import butter, resample_poly, sawtooth, sosfilt
+from scipy.ndimage import uniform_filter1d
+from scipy.signal import butter, resample_poly, sawtooth, sosfilt, sosfiltfilt
 from . import MODELS, ROOT
 from .schemas import VoiceProfile
 
@@ -12,6 +13,7 @@ AI_NOTE = "AI-generated voice, made with Bear"
 LANG = {"a": "en-us", "b": "en-gb", "h": "hi", "e": "es", "f": "fr-fr", "i": "it", "p": "pt-br"}  # first letter of a Kokoro voice
 # How a feeling changes delivery: speed, pitch, loudness. Small on purpose, so words stay clear.
 FEEL = {"angry": (1.03, 1.04, 1.12), "shocked": (1.05, 1.07, 1.08), "afraid": (1.05, 1.05, .88), "sad": (.92, .97, .82), "happy": (1.02, 1.04, 1), "determined": (.96, .98, 1.04), "smug": (.94, .98, .95)}
+PAUSE = {",": .09, ";": .14, ":": .14, "—": .2, "–": .2, "…": .32}  # seconds added after each mark, on top of the pause the model makes
 CUE = {"angry": "[angry] ", "afraid": "[fear] ", "shocked": "[surprised] ", "happy": "[happy] "}  # Chatterbox Turbo acts on these and does not read them aloud
 _lock = threading.Lock()
 
@@ -45,6 +47,38 @@ def natural_pitch(x: np.ndarray) -> float:
 def resample(x: np.ndarray, pitch: float) -> np.ndarray:
     """Small pitch moves by plain resampling: no vocoder, so no buzz. Also shortens or lengthens the line slightly."""
     return x if abs(pitch - 1) < .005 else resample_poly(x, 200, round(200 * pitch)).astype(np.float32)
+
+
+def finish(x: np.ndarray, warm: float) -> np.ndarray:
+    """Light studio finish: chest warmth in dB (low shelf), softer S sounds, and a very short quiet room."""
+    x = x + (10 ** (warm / 20) - 1) * sosfilt(butter(1, 220, fs=RATE, output="sos"), x)
+    hiss = sosfiltfilt(butter(2, 5000, "high", fs=RATE, output="sos"), x)
+    level = np.sqrt(np.maximum(uniform_filter1d(hiss ** 2, 240), 1e-12))  # over 10 ms
+    limit = .5 * np.sqrt((x ** 2).mean())
+    x = x - hiss * (1 - np.minimum(1, (limit / level) ** .5))
+    t = np.arange(int(.11 * RATE)) / RATE
+    room = np.random.default_rng(7).standard_normal(len(t)) * np.exp(-t * 45) * (t > .007)
+    room = sosfilt(butter(2, (400, 3500), "band", fs=RATE, output="sos"), room)  # no lows, so the room does not blur the chest
+    return np.convolve(x, np.r_[1, .09 * room[1:] / np.sqrt((room ** 2).sum())]).astype(np.float32)
+
+
+def breathe(x: np.ndarray, text: str, rng) -> np.ndarray:
+    """Lengthen the silence the model already leaves at commas, dashes and ellipses. The words are never cut."""
+    text = re.sub(r"\.{2,}", "…", re.sub(r"\s-+\s|--+", "—", text)).strip()
+    n = 240
+    level = np.sqrt((x[:len(x) // n * n].reshape(-1, n) ** 2).mean(1))
+    edge = np.flatnonzero(np.diff(np.r_[0, level < .02 * (np.abs(x).max() or 1), 0]))
+    gaps, cuts = [g for g in edge.reshape(-1, 2) if g[1] - g[0] >= 5 and g[0] > 0 and g[1] < len(level)], {}
+    for m in re.finditer("[,;:—–…](?=.*\\w)", text):
+        near = [g for g in gaps if abs(g.mean() / len(level) - m.start() / len(text)) < .13]
+        if near:
+            a, b = max(near, key=lambda g: g[1] - g[0])
+            cuts[int((a + b) / 2 * n)] = PAUSE[m[0]] * rng.uniform(.8, 1.25)
+    out, at = [], 0
+    for i, s in sorted(cuts.items()):
+        out += [x[at:i], np.zeros(int(s * RATE), np.float32)]
+        at = i
+    return np.concatenate([*out, x[at:]])
 
 
 def save(path, x: np.ndarray) -> None:
@@ -117,9 +151,16 @@ class Kokoro:
             if Kokoro.m is None:
                 from kokoro_onnx import Kokoro as K
                 Kokoro.m = K(str(MODELS / "kokoro/kokoro-v1.0.int8.onnx"), str(MODELS / "kokoro/voices-v1.0.bin"))
-            x, r = Kokoro.m.create(text, voice=v.base, speed=v.speed, lang=LANG[v.base[0]])
+            x, r = Kokoro.m.create(text, voice=self.style(v.base), speed=v.speed, lang=LANG[v.base[0]], trim=False)
         assert r == RATE
         return x.astype(np.float32)
+
+
+    @staticmethod
+    def style(base: str) -> np.ndarray:
+        """One voice, or a blend such as am_onyx*0.6+am_fenrir*0.4. The first one sets the language."""
+        mix = [(n.strip(), float(w or 1)) for n, _, w in (p.partition("*") for p in base.split("+"))]
+        return (sum(w * Kokoro.m.get_voice_style(n) for n, w in mix) / sum(w for _, w in mix)).astype(np.float32)
 
 
 class Chatterbox:
@@ -189,33 +230,43 @@ class Chatterbox:
 def _trim(x: np.ndarray) -> np.ndarray:
     """Cut the silence, so timing follows speech, and fade the ends, so nothing clicks."""
     x = x / (np.abs(x).max() or 1)
-    loud = np.flatnonzero(np.abs(x) > .012)
+    loud = np.flatnonzero(np.abs(x) > .006)
     if len(loud):
-        x = x[max(0, loud[0] - 720):loud[-1] + 1680].copy()
-        n = min(240, len(x) // 2)
+        x = x[max(0, loud[0] - 720):loud[-1] + 2880].copy()
+        n, k = min(240, len(x) // 2), min(960, len(x) // 2)
         x[:n] *= np.linspace(0, 1, n)
-        x[-n:] *= np.linspace(1, 0, n)
+        x[-k:] *= np.linspace(1, 0, k)
     return x
 
 
 def speak(text: str, v: VoiceProfile, seed: int = 0, emotion: str = "calm") -> tuple[np.ndarray, str]:
     speed, pitch, loud = FEEL.get(emotion, (1, 1, 1))
+    rng = np.random.default_rng(seed)
     if v.kind == "clone":
         c = Chatterbox()
         if not c.ready():
             raise FileNotFoundError("cloning model missing: run `bear setup --clone`")
-        eng, say = "chatterbox", lambda t: c.say(CUE.get(emotion, "") + t, v, seed)
+        eng, say = "chatterbox", lambda t: resample(shift(c.say(CUE.get(emotion, "") + t, v, seed), v.pitch, v.formant), pitch)
     else:
         if not (MODELS / "kokoro/voices-v1.0.bin").is_file():
             raise FileNotFoundError("voice model missing: run `bear setup`")
-        text, k = re.sub(r"\[[^\]]*\]", "", text), v.model_copy(update={"speed": v.speed * speed / pitch})
-        eng, say = "kokoro", lambda t: Kokoro().say(t, k)
+        text, eng = re.sub(r"\[[^\]]*\]", "", text), "kokoro"
+
+        def say(t):
+            """No two lines alike. Pitch moves by resampling only, and speed makes up for the length it changes."""
+            k = pitch * v.pitch * rng.uniform(.988, 1.012)
+            x = Kokoro().say(t, v.model_copy(update={"speed": v.speed * speed / k * rng.uniform(.97, 1.03)}))
+            return breathe(resample(shift(x, 1, v.formant), k), t, rng)
     parts = []
     for t in sentences(text):
-        parts += [_trim(resample(shift(say(t), v.pitch, v.formant), pitch)), np.zeros(RATE // 5, np.float32)]
+        parts += [_trim(say(t)), np.zeros(int(RATE * rng.uniform(.17, .27)), np.float32)]
     if not parts:
         raise ValueError("there is nothing to say")
-    return (np.concatenate(parts[:-1]) * min(.95, .8 * loud)).astype(np.float32), eng
+    x = np.concatenate(parts[:-1])
+    if v.kind == "builtin":
+        x = finish(x, 3 if v.base[1] == "m" else 1.5)
+        x /= np.abs(x).max() or 1
+    return (x * min(.95, .8 * loud)).astype(np.float32), eng
 
 
 # --- sound effects and music are synthesised, so there is nothing to license ---
