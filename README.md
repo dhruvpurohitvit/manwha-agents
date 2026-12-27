@@ -2,7 +2,9 @@
 
 Type one sentence. Bear writes, draws, voices and films a coloured manhwa on your own computer, and remembers it for the next episode. Free, no API key, and offline after setup.
 
-![Webtoon panels made by Bear](docs/sample.jpg)
+![A thriller page made by Bear](docs/sample.jpg)
+
+[Watch the 19-second film](docs/teaser.mp4). Bear painted, voiced, lettered and filmed it. The panels came from painting tests, so this short script was written by hand to fit them.
 
 ## Install
 **Windows** (PowerShell):
