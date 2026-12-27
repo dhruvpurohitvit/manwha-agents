@@ -36,6 +36,11 @@ BEINGS = r"\b(robot|android|drone|cyborg|cat|kitten|dog|puppy|wolf|fox|owl|crow|
 ONE_PIECE = r"\b(dress|gown|robes?|overalls|jumpsuit|coveralls|kimono|hanbok|sari|cassock|tunic dress)\b"  # nobody wears trousers over it
 
 
+def plain(wear: str) -> str:
+    """One piece of clothing without its article and without a second colour: the form asks for the colour apart."""
+    return re.sub(rf"\b(an?|the|{'|'.join(x.split()[-1] for x in COLOURS)}|navy|short (?=trousers|pants|shorts))\b ?", "", whole(wear, 26)).strip() or wear
+
+
 def describe(c: dict) -> dict:
     """What the painter reads in every panel. It starts with plain words from code; only what the user's words name is not human."""
     young, being = c["age"] < 18, re.search(BEINGS, c["job"], re.I)
@@ -44,7 +49,7 @@ def describe(c: dict) -> dict:
     if being and being[1].lower() not in ("ghost", "demon", "vampire", "mermaid", "alien", "elf", "fairy", "monster", "goblin"):
         return dict(look=f"a {being[1].lower()} that is not human, {c['hair']}", body=f"{c['build']} build", face=whole(c["face"], 80), outfit=f"no clothes, only a {c['top_colour']} scarf")
     return dict(look=human + (f", a {being[1].lower()}" if being else ""), body=f"{c['build']} build", face=whole(c["face"], 80),
-                outfit=", ".join([f"{c[k + '_colour']} {re.sub(r'^short (?=trousers|pants)', '', whole(c[k], 26))}" for k in ("top", "legs", "shoes") if k != "legs" or not re.search(ONE_PIECE, c["top"])] + [whole(c["badge"], 40)]))
+                outfit=", ".join([f"{c[k + '_colour']} {plain(c[k])}" for k in ("top", "legs", "shoes") if k != "legs" or not re.search(ONE_PIECE, c["top"])] + [whole(c["badge"], 40)]))
 
 
 def embed(text: str) -> bytes:

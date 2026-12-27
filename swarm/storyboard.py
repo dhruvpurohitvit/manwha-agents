@@ -128,11 +128,14 @@ def people(w: Writer, text: str) -> list[dict]:
     got = w.ask(f"TEXT: {text}\n\nnames: what each word is in TEXT. A robot or an animal with a name is a character. who: the words TEXT uses for them, not their name. gender: read words like her, his, sister, husband. "
                 "others: every other person or animal in TEXT who is not in names, the main one first, each one alone. dead: a body that does nothing. name: only if TEXT gives one, else empty. Add nobody.",
                 _obj(names=_obj(**{n: _obj(**{"is": {"enum": ["character", "place", "other word"]}}, **who) for n in names}),
-                     others={"type": "array", "items": _obj(**who, state={"enum": ["alive", "dead"]}, name={"type": "string", "maxLength": 20}), "minItems": max(0, 2 - len(names)), "maxItems": 4}), 7, 60 * len(names) + 260, .1)
+                     others={"type": "array", "items": _obj(**who, kind={"enum": ["person", "animal", "robot", "thing", "place", "group"]}, state={"enum": ["alive", "dead"]}, name={"type": "string", "maxLength": 20}), "minItems": max(0, 2 - len(names)), "maxItems": 4}), 7, 60 * len(names) + 260, .1)
     out = [{"who": p["who"], "gender": p["gender"], "name": n} for n, p in got["names"].items() if p["is"] == "character"]
+    for p in out:  # "a runaway drone called Pip": the words before the name say what Pip is
+        if words(p["who"]) <= words(p["name"]) and (m := re.search(rf"\b((?:an?|the|his|her|their) (?:[a-z-]+ ){{0,3}}[a-z-]+),? {re.escape(p['name'])}\b", text)):
+            p["who"] = re.sub(r" (called|named)$", "", m[1])
     for p in got["others"]:
-        if not words(p["who"]) & words(text):
-            continue  # invented
+        if not words(p["who"]) & words(text) or p.get("kind") in ("thing", "place", "group"):
+            continue  # invented, or a cake, a desert, every gang
         if re.search(rf"\b(into|like|as) (an? )?{re.escape(re.sub(r'^(an?|the) ', '', p['who'].lower()))}\b", text.lower()):
             continue  # what somebody turns into is not one more person
         if p.get("state") == "dead" and re.search(r"\b(dead|killed|murder\w*|body|corpse)\b", text, re.I):
@@ -613,6 +616,8 @@ def direct(rows: list[dict], brief: dict, plan: dict) -> list[dict]:
     raw = []
     for x in rows:
         me = back.get(x["who"], x["who"])
+        if re.match(r"(does |says |is |do )?nothing\b", x["does"], re.I):
+            x["does"] = f"looks at {x['to']}" if x["to"] and x["to"] != x["who"] else "stands still and looks away"
         if re.search(CLASHING, x["does"], re.I) or not hot and re.search(FIGHT, x["does"], re.I) and any(n in x["does"] for n in back):
             x["does"] = f"leans towards {x['to']}" if x["to"] and x["to"] != x["who"] else "stands still, both fists closed"
         action = f"{x['who']} {x['does']}".strip(" .,")

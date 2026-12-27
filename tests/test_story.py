@@ -392,3 +392,16 @@ def test_the_painters_text_model_writes_when_it_is_there(tmp_path, monkeypatch):
     (tmp_path / "painter").mkdir()
     (tmp_path / "painter/Qwen3-4B-Q4_K_M.gguf").touch()
     assert Writer("qwen3.5-2b").path.parent.name == "painter" and Writer("none").kind == "template"
+
+
+def test_things_are_not_cast_and_a_drone_stays_a_drone():
+    f = who([("two pastry chefs", "he", ""), ("the wedding cake", "he", "")])
+    f["others"][1]["kind"] = "thing"
+    assert [p["who"] for p in people(Fake(f), "Two pastry chefs bake the wedding cake")] == ["two pastry chefs"]
+    names = who(Aarav=("character", "he"), Pip=("character", "he"), Kesh=("character", "he"))
+    assert [p["who"] for p in people(Fake(names), "Aarav and a runaway drone called Pip flee from the raider Kesh")] == ["Aarav", "a runaway drone", "the raider"]
+
+
+def test_a_colour_is_said_once():
+    from swarm.lore import plain
+    assert [plain(x) for x in ("white dress", "a fine robe", "short trousers", "goldsmith apron")] == ["dress", "fine robe", "trousers", "goldsmith apron"]
