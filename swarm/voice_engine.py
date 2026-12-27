@@ -140,6 +140,8 @@ class Registry:
             return self.get(preset)
         t = yaml.safe_load((ROOT / "config/voice_presets.yaml").read_text(encoding="utf8"))
         v, want = self.get(clone), t["clone_pitch"].get(preset, "own")
+        if v.kind == "builtin":
+            return v  # chosen by hand, so it is used as it is
         # Move about two thirds of the way: roles stay distinct and nothing hits the limits that break speech.
         k = 1.0 if want == "own" or not v.f0 else min(2.0, max(.6, (want / v.f0) ** .65))
         return v.model_copy(update={"id": f"{clone}+{preset}", "pitch": round(k, 3), "formant": round(min(1.16, max(.88, k ** .3)), 3)})

@@ -4,11 +4,11 @@ import re, subprocess, sys
 from pathlib import Path
 from typing import Literal
 from mcp.server.fastmcp import FastMCP
-from . import ROOT
+from . import HOME
 from .blackboard import Blackboard
 
 server = FastMCP("bear", instructions="Bear turns one sentence into a painted, voiced manhwa on this computer. Start with make_story, then call story_status until it is finished.")
-PROJECTS, running = ROOT / "projects", {}
+PROJECTS, running = HOME / "projects", {}
 
 
 def folder(series: str) -> Path:
@@ -23,7 +23,7 @@ def start(series: str, *words: str) -> str:
         return "Bear is already working on this series. Check story_status."
     d.mkdir(parents=True, exist_ok=True)
     with open(d / "log.txt", "a", encoding="utf8") as log:  # standard output belongs to the protocol
-        running[series] = subprocess.Popen([sys.executable, "-m", "swarm", *words, "--project", str(d)], cwd=ROOT, stdin=subprocess.DEVNULL, stdout=log, stderr=log)
+        running[series] = subprocess.Popen([sys.executable, "-m", "swarm", *words, "--project", str(d)], cwd=HOME, stdin=subprocess.DEVNULL, stdout=log, stderr=log)
     return f"Started. The files will appear in {d}. Check story_status."
 
 

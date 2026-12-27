@@ -180,7 +180,7 @@ def main() -> int:
         if not a.no_browser:
             threading.Timer(1.5, webbrowser.open, (url,)).start()
         print("Bear is at", url, "(Ctrl+C to stop)")
-        uvicorn.run(build(), host="127.0.0.1", port=a.port, log_level="warning")
+        uvicorn.run(build(), timeout_graceful_shutdown=1, host="127.0.0.1", port=a.port, log_level="warning")
     elif a.cmd == "bench":
         from .bench import bench
         print(json.dumps(bench(Path(a.project), a.mode), indent=1))

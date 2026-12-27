@@ -4,7 +4,7 @@ import contextlib, dataclasses, json, shutil, threading, time, traceback
 from pathlib import Path
 import soundfile as sf
 from PIL import Image
-from . import MODELS, ROOT, read_image, visual
+from . import HOME, MODELS, read_image, visual
 from .blackboard import Blackboard, LostLease
 from .chapter_stitcher import build_segment, stitch
 from .critic import inspect
@@ -88,7 +88,7 @@ class Swarm:
         self.b = Blackboard(self.dir / "board.db")
         self.lore = Lore(self.b)
         self.gpu = GpuStage(profile.gpu_slots, profile.multiplex, self.b.waiting)
-        self.art, self.reg = visual.Artist(self.dir / "cast", 1024 if profile.gpu_slots else 768), Registry(voices or ROOT / "voices")
+        self.art, self.reg = visual.Artist(self.dir / "cast", 1024 if profile.gpu_slots else 768), Registry(voices or HOME / "voices")
         self.stop, self.lock = threading.Event(), VramMutex(self.dir / "board.db")
 
     def _save(self) -> None:
