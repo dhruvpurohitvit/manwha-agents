@@ -191,8 +191,7 @@ class Swarm:
         p, k = PanelBlueprint(**t["payload"]["panel"]), t["key"].rsplit("/", 1)[0]
         r = inspect(p, self.b.result(k + "/art"), self.b.result(k + "/move"), self.b.result(k + "/voice"), self.p.fps, self.lore.absent(t["segment"]))
         if not r["ok"] and t["attempts"] < t["max_attempts"]:
-            words = " ".join(r["problems"])
-            keys = [k + "/voice"] if "voice" in words else [k + "/art"] if any(w in words for w in ("character", "face", "black", "white")) else []
+            keys = [f"{k}/{x}" for x in r["redo"] if x != "move"]
             self.b.redo(t, keys + [k + "/move"], {"redo": t["attempts"]})
             return None, []
         return r, []  # after the last try the problem is recorded, never hidden
