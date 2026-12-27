@@ -113,12 +113,14 @@ class Lore:
         return {"title": "Untitled", "logline": "", "genre": "drama", "world": "", "today": "yes"} | dict(self.con.execute("SELECT k,v FROM about WHERE v<>''").fetchall())
 
     def ensure_bible(self, writer, premise: str) -> None:
-        """A series that has no cast yet gets one invented from the user's sentence."""
+        """A series that has no cast yet gets one, from everything the user wrote."""
         if self.characters():
             return
         if writer.kind == "template":
             raise RuntimeError("Bear needs its story model to invent this story: run `bear setup`")
         from .storyboard import invent
+        notes = self.about().get("notes", "")
+        premise = notes if premise in notes else f"{notes}\n{premise}".strip()
         raw, cast = invent(writer, premise), []
         for c in raw["cast"]:
             cast.append(self.sheet(c, cast))
@@ -129,7 +131,7 @@ class Lore:
     def join(self, writer, segment: int, request: str) -> list[str]:
         """Somebody the user names for the first time in a later clip gets a face, a voice and a place in the story."""
         cast = list(self.characters().values())
-        known = {w for c in cast for w in re.findall(r"\w+", c.name.lower())} | words(" ".join(self.about().values()))
+        known = {w for c in cast for w in re.findall(r"\w+", c.name.lower())} | words(" ".join(v for k, v in self.about().items() if k != "notes"))
         if writer.kind == "template" or request.strip() == CARRY_ON or len(cast) >= 8 or not {w.lower() for w in re.findall(r"\b[^\W\d_a-z]\w+", request)} - known:
             return []
         from .storyboard import newcomer, people
@@ -245,7 +247,7 @@ class Lore:
         now = [f for f in self.facts(segment) if f.subject in cast]
         # Wounds always count. After that: what this clip is about, then what is newest.
         now.sort(key=lambda f: (f.predicate != "injury" and self.FOR_GOOD not in f.object, -len(words(f"{f.subject} {f.object}") & topic), -f.since))
-        return {"segment": segment, "request": request[:600], "series": self.about(), "previous": prev.model_dump() if prev else None,
+        return {"segment": segment, "request": request, "series": self.about(), "previous": prev.model_dump() if prev else None,
                 "cast": [f"{c.id}: {c.name}, {c.gender}, {c.role}. {', '.join(c.traits)}. Wants {c.want or 'peace'}. Talks: {c.talks or 'plainly'}." for c in cast.values()][:8],
                 "facts": [f"{f.subject} {f.predicate} {f.object}" for f in now][:10], "absent": [f"{f.subject} is {f.object}" for f in self.facts(segment) if f.predicate == "status" and f.object in GONE],
                 "memories": [f"clip {s}: {t}"[:200] for s, t in self.recall(prev.summary if prev and request.strip() == CARRY_ON else request) if s < segment - 1][:3],

@@ -7,7 +7,7 @@ from mcp.server.fastmcp import FastMCP
 from . import HOME
 from .blackboard import Blackboard
 
-server = FastMCP("bear", instructions="Bear turns one sentence into a painted, voiced manhwa on this computer. Start with make_story, then call story_status until it is finished.")
+server = FastMCP("bear", instructions="Bear turns an idea, short or long, into a painted, voiced manhwa on this computer. Start with make_story, then call story_status until it is finished.")
 PROJECTS, running = HOME / "projects", {}
 
 
@@ -28,9 +28,9 @@ def start(series: str, *words: str) -> str:
 
 
 @server.tool()
-def make_story(sentence: str, series: str = "my-series", mode: Literal["page", "clip", "chapter", "arc"] = "clip") -> str:
-    """Start a new series from one sentence. page: a few panels. clip: about a minute of film. chapter: a full book chapter. arc: about 30 minutes."""
-    return start(series, "make", "--mode", mode, "--", sentence)
+def make_story(idea: str, series: str = "my-series", mode: Literal["page", "clip", "chapter", "arc"] = "clip") -> str:
+    """Start a new series from the user's own words: one line, or a long plan with characters and Chapter 1:, Chapter 2: and so on (each chapter gets the chosen size). page: a few panels. clip: about a minute of film. chapter: a full book chapter. arc: about 30 minutes."""
+    return start(series, "make", "--mode", mode, "--", idea)
 
 
 @server.tool()

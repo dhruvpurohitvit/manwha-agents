@@ -1,6 +1,6 @@
 # Bear
 
-Type one sentence. Bear writes, draws, voices and films a coloured manhwa on your own computer, and remembers it for the next episode. Free, no API key, and offline after setup.
+Type an idea, from one line to a full chapter plan. Bear writes, draws, voices and films a coloured manhwa on your own computer, and remembers it for the next episode. Free, no API key, and offline after setup.
 
 ![A thriller page made by Bear](docs/sample.jpg)
 
@@ -21,7 +21,7 @@ bear
 ```
 **With [uv](https://docs.astral.sh/uv)**, without installing: `uvx --managed-python --from git+https://github.com/dhruvpurohitvit/manwha-agents bear`
 
-`bear` opens the studio in your browser. Type a sentence or hold the button and speak. An NVIDIA card with 6 GB or more is strongly advised: without one Bear still works, but painting a single panel takes many minutes.
+`bear` opens the studio in your browser. Type your idea or hold the button and speak. An NVIDIA card with 6 GB or more is strongly advised: without one Bear still works, but painting a single panel takes many minutes.
 
 ## Use it from the terminal
 ```bash
@@ -40,6 +40,14 @@ bear clone me my_voice.wav --speaker "My name" --i-have-permission
 | `clip` | 22 panels, about a minute |
 | `chapter` | 6 parts, 132 panels, 30 to 60 book pages |
 | `arc` | 33 parts, about 30 minutes |
+
+**Short or long, both work.** Say as little as "a werewolf drama, be creative", or write a plan in a text file and run `bear make plan.txt --mode page`:
+```
+A dark werewolf drama. Kai is 19, tall and strong, with white hair and a scar over one eye.
+Chapter 1: Kai wakes in the forest with blood on his hands. His sister Mina is missing.
+Chapter 2: Mina's phone rings inside the police station.
+```
+Bear keeps your people, looks and events, makes the size you chose for each chapter, and invents what you leave open. The general part can hold 3,000 letters, and each part of a chapter 2,000. Every part is built to pull the reader on: a hook, an open question, a reversal and a cliffhanger.
 
 Any size can follow any other in the same series: people, voices and memory carry over. Give each series its own folder with `--project projects/name`.
 

@@ -28,7 +28,7 @@ SAMPLE = "The rain stopped an hour ago. So who is still knocking?"
 
 
 class Order(BaseModel):
-    story: str = Field("", max_length=600)
+    story: str = Field("", max_length=30000)
     mode: Literal["page", "clip", "chapter", "arc"] = "clip"
     parts: int = Field(0, ge=0, le=60)
     vertical: bool = False
@@ -215,7 +215,7 @@ def build(projects: Path = HOME / "projects", voice_dir: Path | None = None) -> 
     @app.post("/api/{name}/make")
     def make(name: str, o: Order):
         if len(o.story.strip()) < 3 and not board(name):
-            raise HTTPException(400, "Write one sentence to start a new story.")
+            raise HTTPException(400, "Write an idea to start a new story. Short or long, both work.")
         launch(name, lambda s: s.plan(o.mode, o.story.strip(), parts=o.parts), [720, 1280] if o.vertical else None, o.title.strip())
         return {"ok": True}
 

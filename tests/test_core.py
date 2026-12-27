@@ -285,7 +285,7 @@ def test_the_benchmark_reads_the_cards_memory(monkeypatch):
 def test_a_series_grows_by_any_size_in_any_order(tmp_path):
     say = lambda x: None
     s = Swarm(tmp_path / "s", probe(vram_gb=0), say=say)
-    with pytest.raises(ValueError, match="one sentence"):
+    with pytest.raises(ValueError, match="an idea"):
         s.plan("page")
     s.plan("page", "A baker finds a map in the flour")
     s = Swarm(tmp_path / "s", probe(vram_gb=0), say=say)  # another day

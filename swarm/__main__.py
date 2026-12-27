@@ -114,6 +114,8 @@ def make(a) -> int:
     from .swarm_runner import Swarm
     d, clone = Path(a.project), dict(x.split("=", 1) for x in a.voice or [])
     s = Swarm(d, probe(), (int(a.size.split("x")[0]), int(a.size.split("x")[1])) if a.size else None, clone or None)
+    if a.story.endswith((".txt", ".md")) and Path(a.story).is_file():
+        a.story = Path(a.story).read_text(encoding="utf-8-sig")
     if a.bible:
         s.lore.load_bible(ROOT / "config/series_bible.yaml" if a.bible == "default" else a.bible)
     if a.cmd == "resume":
@@ -144,7 +146,7 @@ def main() -> int:
     for n, h in (("make", "write, draw, voice and join new clips; run it again to continue the story"), ("resume", "carry on after a stop or a failure")):
         x = sub.add_parser(n, help=h)
         if n == "make":
-            x.add_argument("story", nargs="?", default="", help="one sentence; leave it out to carry on from the last moment")
+            x.add_argument("story", nargs="?", default="", help="an idea, short or long, or a text file with your plan (Chapter 1: ...); leave it out to carry on from the last moment")
             x.add_argument("--mode", choices=("page", "clip", "chapter", "arc"), default="clip", help="one page, a one-minute clip, a full chapter, or a 30-minute arc")
             x.add_argument("--parts", type=int, default=0, help="how many parts to make, instead of the usual number for the mode")
         x.add_argument("--project", default="projects/default")

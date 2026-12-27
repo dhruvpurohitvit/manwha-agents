@@ -402,3 +402,36 @@ def test_things_are_not_cast_and_a_drone_stays_a_drone():
 def test_a_colour_is_said_once():
     from swarm.lore import plain
     assert [plain(x) for x in ("white dress", "a fine robe", "short trousers", "goldsmith apron")] == ["dress", "fine robe", "trousers", "goldsmith apron"]
+
+
+PLAN = """A dark werewolf drama. Kai is 19, tall and strong, with white hair and a scar over one eye. You go creative with the rest.
+Chapter 1: Kai wakes in the forest with blood on his hands. His sister Mina is missing.
+Chapter two - Mina's phone rings inside the police station, as in chapter 1. Kai breaks in.
+And in the third chapter, Kai learns that Mina is the wolf."""
+
+
+def test_a_long_plan_is_read_chapter_by_chapter():
+    from swarm.storyboard import CARRY_ON, is_scene, names_in, read_plan, spread
+    notes, ch = read_plan(PLAN)
+    assert notes.startswith("A dark") and notes.endswith("the rest.") and [c.split()[0] for c in ch] == ["Kai", "Mina's", "Kai"]
+    assert "as in chapter 1. Kai breaks in." in ch[1] and read_plan("okay first chapter I want a duel. Second chapter, he runs")[1] == ["I want a duel.", "He runs"]
+    assert read_plan("A nurse finds chapter 7 of her own diary") == ("A nurse finds chapter 7 of her own diary", [])
+    assert spread("A b. C d. E f.", 6) == ["A b.", CARRY_ON, "C d.", CARRY_ON, "E f.", CARRY_ON] and spread("A b. C d. E f.", 1) == ["A b. C d. E f."]
+    assert is_scene("Kai wakes in the forest with blood on his hands.") and not is_scene("I want something with a werewolf and drama") and not is_scene(PLAN)
+    assert {"Kai", "Mina"} <= set(names_in(PLAN))
+
+
+def test_nothing_the_user_wrote_is_cut_off(tmp_path):
+    import dataclasses
+    from swarm.hardware_profiler import probe
+    from swarm.storyboard import read_plan
+    from swarm.swarm_runner import Swarm
+    s = Swarm(tmp_path, dataclasses.replace(probe("TIER_CPU"), llm="none"), (320, 180))
+    assert s.plan("page", PLAN) == {"mode": "page", "first": 1, "last": 3} and [u["first"] for u in s.units] == [1, 2, 3]
+    texts = [json.loads(p)["text"] for p, in s.b.con.execute("SELECT payload FROM tasks WHERE kind='lore' ORDER BY segment")]
+    assert " ".join(texts) == " ".join(read_plan(PLAN)[1]) and s.lore.about()["notes"].startswith("A dark werewolf")
+    long = "Kai walks on. " * 100
+    assert s.lore.brief(1, long)["request"] == long
+    with pytest.raises(ValueError, match="letters"):
+        s.plan("page", "Chapter 1: " + long * 2)
+    assert s.plan("arc", "Chapter 1: He runs. Chapter 2: He falls.")["last"] == 3 + 32

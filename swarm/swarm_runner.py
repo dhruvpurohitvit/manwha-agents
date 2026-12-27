@@ -13,7 +13,7 @@ from .lettering import strip
 from .lore import Lore
 from .parallax_animator import animate
 from .schemas import PanelBlueprint, SegmentManifest, SwarmTask
-from .storyboard import Writer, extract, write_segment
+from .storyboard import NOTES, PIECE, Writer, extract, read_plan, spread, write_segment
 from .voice_engine import Chatterbox, Registry, save, speak
 from .vram_mutex import Paused, VramMutex, release_memory, stop_leftovers
 
@@ -104,15 +104,27 @@ class Swarm:
         """Add a page, a clip, a chapter or a long arc after whatever is there already. Any mode can follow any other."""
         n, panels = MODES[mode]
         first = self.b.con.execute("SELECT COALESCE(MAX(segment),0) FROM tasks").fetchone()[0] + 1
+        notes, chapters = read_plan(text)
         if first == 1 and not text.strip():
-            raise ValueError("a new series needs one sentence to start from")
-        for i in range(parts or n):
-            # The author's words steer the first part. The parts after it follow from the story itself.
-            self.request(first + i, text.strip() if i == 0 and text.strip() else CARRY_ON, panels, seed)
-        u = {"mode": mode, "first": first, "last": first + (parts or n) - 1}
-        self.units.append(u)
+            raise ValueError("a new series needs an idea to start from, short or long")
+        if len(notes) > NOTES:
+            raise ValueError(f"the general part of the idea has {len(notes)} letters and {NOTES} fit: move events into chapters, such as Chapter 1: ...")
+        n = parts or (max(1, n // len(chapters)) if mode == "arc" and chapters else n)  # an arc is shared out; every other size is made once for each chapter
+        if first > 1 and chapters and notes:
+            chapters[0], notes = f"{notes} {chapters[0]}", ""
+        # The author's words steer their own part. A part without any follows from the story itself.
+        todo = [spread(c, n) for c in chapters] or [[notes or CARRY_ON] + [CARRY_ON] * (n - 1)]
+        for i, c in enumerate(todo):
+            if chapters and (long := max(map(len, c))) > PIECE:
+                raise ValueError(f"chapter {i + 1} has {long} letters for one part and {PIECE} fit: choose a bigger size, or split the chapter")
+        if first == 1 and notes:
+            self.lore.con.execute("INSERT OR REPLACE INTO about VALUES('notes',?)", (notes,))
+        for i, c in enumerate(todo):
+            for j, x in enumerate(c):
+                self.request(first + i * n + j, x, panels, seed)
+            self.units.append({"mode": mode, "first": first + i * n, "last": first + i * n + n - 1})
         self._save()
-        return u
+        return {"mode": mode, "first": first, "last": first + len(todo) * n - 1}
 
     def request(self, segment: int, text: str, panels: int, seed: int = 1) -> None:
         s, panels = f"s{segment:04d}", max(2, panels)

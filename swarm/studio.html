@@ -152,7 +152,7 @@ blockquote{margin:0;font-size:20px;line-height:1.5;padding:20px 22px;background:
   </div>
   <form id="form">
    <h1><label for="story" id="ask">What happens first?</label></h1>
-   <div class="story"><textarea id="story" maxlength="600"></textarea><button id="talk" type="button" aria-describedby="heard"><i></i><span>Hold to speak</span></button></div>
+   <div class="story"><textarea id="story" maxlength="30000"></textarea><button id="talk" type="button" aria-describedby="heard"><i></i><span>Hold to speak</span></button></div>
    <p id="heard" class="mute small" role="status" style="margin-top:8px;min-height:20px"></p>
    <fieldset class="modes" aria-label="How much to make">
     <label><input type="radio" name="mode" value="page"><b>Page</b><span>5 panels</span></label>
@@ -324,7 +324,7 @@ function draw() {
     $('stop').disabled = stopping; $('pausing').hidden = !stopping;
   }
   put($('ask'), begun ? 'What happens next?' : 'What happens first?');
-  $('story').placeholder = begun ? 'Leave this empty and Bear carries on from the last moment, or write a twist.' : 'Any story in one sentence, with your own people and places.';
+  $('story').placeholder = begun ? 'Leave this empty and Bear carries on from the last moment, or write a twist.' : 'A few words, or a full plan: who is in it, how they look, and what happens in Chapter 1, Chapter 2 and so on.';
   put($('go'), begun ? { page: 'Next page', clip: `Continue: Part ${S.last + 1}`, chapter: 'Next chapter', arc: 'Next long arc' }[mode()] : 'Make it');
   $('fresh').hidden = begun; $('slow').hidden = !S.slow; $('go').disabled = S.busy || !!S.setup.missing || !S.setup.ffmpeg;
   const rest = !S.busy && begun && (S.left || S.failed.length); $('resume').hidden = !rest; $('resume').className = rest ? 'go' : ''; $('go').className = rest ? '' : 'go';
@@ -364,7 +364,7 @@ document.querySelectorAll('[name=mode]').forEach(r => r.onchange = () => S && dr
 $('series').onchange = e => { fresh = e.target.value === '+new'; if (!fresh) { name = e.target.value; store.set('bear', name) } problem = ''; chosen = null; $('made').hidden = true; $('video').removeAttribute('src'); connect(); if (fresh) { show('make'); $('story').focus() } };
 $('form').onsubmit = async e => {
   e.preventDefault(); problem = ''; const story = $('story').value.trim(), title = $('title').value.trim(), begun = S?.last > 0 && !fresh; let id = name;
-  if (!begun && story.length < 3) { $('story').focus(); return fail(Error('Write one sentence first. Bear does the rest.')) }
+  if (!begun && story.length < 3) { $('story').focus(); return fail(Error('Write an idea first, short or long. Bear fills in the rest.')) }
   if (fresh || !begun && title) {
     id = (title || story.split(/\s+/).slice(0, 5).join(' ')).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 36) || 'series';
     const taken = new Set(S.series.map(x => x.id)); if (taken.has(id)) { let n = 2; while (taken.has(`${id}-${n}`)) n++; id = `${id}-${n}` }
