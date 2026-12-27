@@ -49,7 +49,7 @@ def describe(c: dict) -> dict:
     if being and being[1].lower() not in ("ghost", "demon", "vampire", "mermaid", "alien", "elf", "fairy", "monster", "goblin"):
         return dict(look=f"a {being[1].lower()} that is not human, {c['hair']}", body=f"{c['build']} build", face=whole(c["face"], 80), outfit=f"no clothes, only a {c['top_colour']} scarf")
     return dict(look=human + (f", a {being[1].lower()}" if being else ""), body=f"{c['build']} build", face=whole(c["face"], 80),
-                outfit=", ".join([f"{c[k + '_colour']} {plain(c[k])}" for k in ("top", "legs", "shoes") if k != "legs" or not re.search(ONE_PIECE, c["top"])] + [whole(c["badge"], 40)]))
+                outfit=", ".join([f"{c[k + '_colour']} {plain(c[k])}" for k in ("top", "legs", "shoes") if k != "legs" or not re.search(ONE_PIECE, c["top"])] + [whole(c["badge"], 40)] * bool(c["badge"])))
 
 
 def embed(text: str) -> bytes:

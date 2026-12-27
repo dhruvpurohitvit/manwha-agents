@@ -74,7 +74,7 @@ def test_any_story_gets_its_own_cast(lore):
     c = lore.characters()
     assert set(c) == {"asha", "ravi", "bose"}
     assert len({x.voice for x in c.values()}) == 3
-    assert c["asha"].look.startswith("a 44-year-old woman, slim build, Indian") and c["ravi"].outfit == "red shirt, navy blue jeans, white sneakers, office key card" and c["bose"].body and c["bose"].face
+    assert c["asha"].look.startswith("a 44-year-old woman, slim build, Indian") and c["ravi"].outfit == "red shirt, white jeans, white sneakers" and c["bose"].body and c["bose"].face
     assert lore.about()["title"] == "Leaf" and len(lore.open_threads()) == 2
     lore.ensure_bible(Fake(), "something else")  # a second clip never asks again
 
@@ -442,7 +442,7 @@ def test_the_users_events_and_looks_are_kept_by_code(tmp_path):
     from swarm.storyboard import events, own_looks, read_plan
     ch = read_plan(PLAN)[1]
     assert events(ch[0]) == ["Kai wakes in the forest with blood on his hands. His sister Mina is missing."] and events(ch[1]) == ["Mina's phone rings inside the police station.", "Kai breaks in."]
-    assert events("I want something with drama. You go creative.") == [] and own_looks("Kai", PLAN) == {"hair": "white", "age": 19} and own_looks("Mina", PLAN) == {}
+    assert events("I want something with drama. You go creative.") == [] and own_looks("Kai", PLAN) == {"hair": "white", "age": 19, "build": "tall and broad"} and own_looks("Mina", PLAN) == {}
     assert own_looks("Ana", "Ana is brave. She has long, dark green hair. Bo is 40.") == {"hair": "dark green"}
     x = Lore(Blackboard(tmp_path / "b.db"))
     x.save_bible({"title": "T", "characters": [dict(id="mina", name="Mina", role="ally", voice="soft_female")]})
