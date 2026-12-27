@@ -2,6 +2,7 @@
 from __future__ import annotations
 import re, threading, time
 from pathlib import Path
+from typing import Any
 import numpy as np, soundfile as sf, yaml
 from scipy.ndimage import uniform_filter1d
 from scipy.signal import butter, resample_poly, sawtooth, sosfilt, sosfiltfilt
@@ -148,7 +149,7 @@ class Registry:
 
 
 class Kokoro:
-    m = None
+    m: Any = None
 
     def say(self, text: str, v: VoiceProfile) -> np.ndarray:
         with _lock:
@@ -169,7 +170,8 @@ class Kokoro:
 
 class Chatterbox:
     """Zero-shot cloning with the MIT-licensed Chatterbox Turbo ONNX files. English."""
-    s = None
+    s: Any = None
+    tok: Any = None
     cond: dict[str, list] = {}
 
     def __init__(self, dtype: str = "q4"):

@@ -76,7 +76,7 @@ def saliency(picture: np.ndarray, faces: list, w: int, h: int) -> np.ndarray:
     im = cv2.GaussianBlur(cv2.cvtColor(picture, cv2.COLOR_BGR2LAB).astype(np.float32), (0, 0), 1.2)
     edge = cv2.GaussianBlur(np.hypot(cv2.Sobel(im[..., 0], cv2.CV_32F, 1, 0), cv2.Sobel(im[..., 0], cv2.CV_32F, 0, 1)), (0, 0), w / 50)
     odd = cv2.GaussianBlur(np.abs(im - im.mean((0, 1))).sum(2), (0, 0), w / 50)
-    s = sum(a * np.clip(m / (np.percentile(m, 96) + 6), 0, 1) for a, m in ((.6, edge), (.4, odd)))
+    s: np.ndarray = sum(a * np.clip(m / (np.percentile(m, 96) + 6), 0, 1) for a, m in ((.6, edge), (.4, odd)))  # type: ignore[assignment]
     for x0, y0, x1, y1 in faces:
         fw, fh = x1 - x0, y1 - y0
         for v, box in ((.7, (x0 - fw, y1, x1 + fw, y1 + 3.5 * fh)), (1.5, (x0 - .35 * fw, y0 - .55 * fh, x1 + .35 * fw, y1 + .15 * fh))):

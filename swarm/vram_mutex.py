@@ -1,5 +1,6 @@
 """One big model on the GPU at a time, even across separate processes."""
 from __future__ import annotations
+from pathlib import Path
 import contextlib, gc, os, sqlite3, threading, time, uuid
 import psutil
 
@@ -53,7 +54,7 @@ def stop_leftovers(db) -> int:
 class VramMutex:
     """Lease lifecycle: wait -> hold (heartbeat) -> unload -> release. A lease from a dead process is taken over."""
 
-    def __init__(self, db: str, slots: int = 1, ttl: float = 20):
+    def __init__(self, db: str | Path, slots: int = 1, ttl: float = 20):
         self.db, self.slots, self.ttl = str(db), max(1, slots), ttl
         with self._con() as c:
             c.execute("CREATE TABLE IF NOT EXISTS gpu_lease(slot INTEGER PRIMARY KEY, token TEXT, stage TEXT, pid INTEGER, born REAL, beat REAL)")

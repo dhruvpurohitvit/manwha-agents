@@ -157,7 +157,8 @@ class Eyes:
         found = self.faces(im)[:4]
         want = [self.person(c, f[0]) if (f := self.faces(c)) else None for c in cards]
         seen = [self.person(im, b) for b in found]
-        boxes, like = [None] * len(cards), [None] * len(cards)
+        boxes: list = [None] * len(cards)
+        like: list = [None] * len(cards)
         pairs = sorted(((float(a @ b) if a is not None else 0., i, k) for i, a in enumerate(want) for k, b in enumerate(seen)), reverse=True)
         for x, i, k in pairs:
             if boxes[i] is None and found[k] not in boxes:

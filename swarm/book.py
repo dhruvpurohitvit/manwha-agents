@@ -2,6 +2,7 @@
 from __future__ import annotations
 import html, io, itertools, json, math, os, random, shutil, statistics, subprocess, time, uuid, zipfile
 from dataclasses import dataclass, replace
+from functools import partial
 from pathlib import Path
 from PIL import Image, ImageDraw
 from .chapter_stitcher import _list, ff
@@ -92,7 +93,7 @@ def load(project: Path) -> tuple[str, list[dict]]:
     parts = {}
     for f in files:
         d, m = f.parent, SegmentManifest.model_validate_json(f.read_text(encoding="utf8"))
-        res = [board and board.result(f"{d.name}/p{p.index:03d}/move") for p in m.panels]
+        res = [board.result(f"{d.name}/p{p.index:03d}/move") if board else None for p in m.panels]
         stills = [d / "panels" / f"{i:03d}.jpg" for i in range(len(m.panels))]
         if not all(x.is_file() for x in stills):
             if not all(res) or sum(r["frames"] for r in res) != m.frames:
@@ -118,7 +119,9 @@ def load(project: Path) -> tuple[str, list[dict]]:
 def picture(p: PanelBlueprint, file: Path, r: dict | None, names: dict) -> Pic:
     with Image.open(file) as im:
         a = im.width / im.height
-    faces = words = ()
+    faces: tuple = ()
+    words: tuple = ()
+    safe: tuple
     if r is None or p.noise or getattr(p, "sfx", "") == "impact" and p.framing == "action":  # unknown contents, or a big sound word: show all of it
         safe = (.03, .03, .97, .97)
     else:  # a face box has no hair in it, an angry bubble has spikes, and the camera has moved a little since they were measured
@@ -183,8 +186,8 @@ def arrange(pics: list[Pic], shape: tuple) -> tuple[float, list] | None:
         return None
     spare = room - sum(hs) * k
     bad = 2 * (1 - k) + 2 * max(0, spare / room - .04) + .08 * len(shape) * (len(set(shape)) == 1 and len(shape) > 1)
-    y, cells, gap = 0 if top else TOP, [], GY + min(spare / len(rows), 40)
-    y += 0 if top else max(0, spare - (gap - GY) * (len(rows) - 1)) / 2
+    y, cells, gap = float(0 if top else TOP), [], GY + min(spare / len(rows), 40)
+    y += 0.0 if top else max(0, spare - (gap - GY) * (len(rows) - 1)) / 2
     for i, (r, w, h) in enumerate(zip(rows, ws, hs)):
         asp = [x.a for x in r]
         want, lim = w / h, [w / h] if len(r) == 1 else [x.lo if w / h < sum(asp) else x.hi for x in r]
@@ -464,19 +467,19 @@ def make(project: Path, bleed: bool = False, video: bool = True) -> dict:
         at += 1 + len(c["cells"])
     for k in toc:
         rows = [(c["name"], c["page"] + 1) for c in chapters[k:k + 26]]
-        sheets.append((lambda n, rows=rows: art.contents(rows), "Contents. " + "; ".join(f"{a}, page {b}" for a, b in rows), 0))
+        sheets.append((partial(lambda rows, n: art.contents(rows), rows), "Contents. " + "; ".join(f"{a}, page {b}" for a, b in rows), 0))
     for i, c in enumerate(chapters):
         face = max(((portrait(q, 1.05, .9) or portrait(q, FW / FH, .76) or q, q) for q in c["pics"]), key=lambda v: (v[0] is not v[1], v[1] is not star, not v[1].p.line, v[1].p.framing == "wide"))[0]
-        sheets.append((lambda n, c=c, q=face: art.opener(c, q), c["name"], i))
-        sheets += [(lambda n, x=x: art.grid(x, n), " ".join(f"Panel {k + 1}: {q[0].alt}" for k, q in enumerate(x)), i) for x in c["cells"]]
+        sheets.append((partial(lambda c, q, n: art.opener(c, q), c, face), c["name"], i))
+        sheets += [(partial(art.grid, x), " ".join(f"Panel {k + 1}: {q[0].alt}" for k, q in enumerate(x)), i) for x in c["cells"]]
     out, tmp, old = project / "book", project / "book.part", project / "book.old"
     if old.exists() and not out.exists():  # the last run stopped between the two renames
         old.replace(out)
     for d in (tmp, old):
         shutil.rmtree(d, ignore_errors=True)
-    for d in ("pages", "video", "print"):
-        (tmp / d).mkdir(parents=True)
-    book = {"title": title, "pages": [], "chapters": [{"name": c["name"], "page": c["page"], "video": f"video/{c['id']}.mp4", "w": c["shape"][0], "h": c["shape"][1], "strip": []} for c in chapters]}
+    for part in ("pages", "video", "print"):
+        (tmp / part).mkdir(parents=True)
+    book: dict = {"title": title, "pages": [], "chapters": [{"name": c["name"], "page": c["page"], "video": f"video/{c['id']}.mp4", "w": c["shape"][0], "h": c["shape"][1], "strip": []} for c in chapters]}
     for i, (draw, alt, ch) in enumerate(sheets):
         page, src = draw(i + 1), f"pages/{i + 1:03d}.jpg"
         page.save(tmp / "print" / f"{i:04d}.jpg", quality=92, subsampling=0, dpi=(DPI, DPI))

@@ -118,6 +118,9 @@ class Blackboard:
                 c.execute("UPDATE tasks SET status='ready',attempts=0,payload=?,result=NULL WHERE key=?", (json.dumps({**json.loads(r[0]), **patch}, sort_keys=True), k))
             c.execute("INSERT INTO log VALUES(?,?,?,?)", (time.time(), t["key"], "redo", ",".join(keys)))
 
+    def log(self, key: str, event: str, note: str = "") -> None:
+        self.con.execute("INSERT INTO log VALUES(?,?,?,?)", (time.time(), key, event, note))
+
     def give_back(self, t: dict | None = None) -> None:
         """Paused before starting, or the owner program is gone: the task is ready at once and no attempt is used up."""
         q, a = ("", ()) if t is None else (" AND key=? AND token=?", (t["key"], t["token"]))

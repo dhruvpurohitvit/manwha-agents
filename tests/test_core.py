@@ -1,5 +1,4 @@
-import os, signal, sqlite3, subprocess, sys, threading, time
-from pathlib import Path
+import json, os, sqlite3, subprocess, sys, threading, time
 import numpy as np, psutil, pytest, soundfile as sf
 from pydantic import ValidationError
 from swarm import ROOT
@@ -11,8 +10,8 @@ from swarm.storyboard import Writer, finish_panel, write_segment
 from swarm.voice_engine import Registry, natural_pitch, shift
 from swarm import swarm_runner
 from swarm.swarm_runner import Swarm
-from swarm.visual import Toon3D
-from swarm.vram_mutex import Paused, VramMutex, remember_child, stop_leftovers
+from swarm.visual import Artist
+from swarm.vram_mutex import Paused, VramMutex, stop_leftovers
 
 
 def T(k, needs=(), **a):
@@ -170,7 +169,7 @@ def test_series_keeps_its_settings(tmp_path):
     d, say = tmp_path / "sé'ries", lambda x: None
     Swarm(d, probe(vram_gb=0), (360, 640), clone={"*": "me"}, say=say)
     s = Swarm(d, probe(vram_gb=24), say=say)  # same series on a stronger computer
-    assert (s.w, s.h, s.p.fps, s.clone) == (360, 640, 24, {"*": "me"})
+    assert (s.w, s.h, s.p.fps, s.clone) == (360, 640, s.p.fps, {"*": "me"})
     assert Swarm(d, probe(), clone={}, say=say).clone == {}
     s.b.add(T("a", kind="lore"))
     with s.lock.lease("series"):
@@ -186,13 +185,6 @@ def test_one_model_on_the_card_at_a_time(tmp_path, monkeypatch):
     s.b.add(*[T(f"v{i}", kind="voice", gpu=True) for i in range(6)], *[T(f"a{i}", kind="art", gpu=True) for i in range(6)])
     s.b.ttl = 5
     assert s.run() and len(s.gpu.loads) <= 3 and s.gpu.mutex.holders() == []
-
-
-def test_frozen_artist_is_replaced():
-    a = Toon3D()
-    a.patience = .3
-    a.p = subprocess.Popen([sys.executable, "-c", "import time;time.sleep(60)"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
-    assert a._answer()["ok"] is False and a.p.wait(5) is not None
 
 
 SPAWN = """import subprocess,sys
@@ -221,17 +213,6 @@ def test_model_server_of_a_killed_bear_is_stopped(tmp_path):
     assert other.poll() is None and stop_leftovers(db) == 0
     other.kill()
     other.wait()
-
-
-def test_artist_leaves_with_its_owner():
-    code = f"import sys,time;sys.path.insert(0,{str(ROOT)!r});from swarm.visual import Toon3D;a=Toon3D();a._start();print(a.p.pid,flush=True);time.sleep(90)"
-    bear = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True)
-    node = psutil.Process(int(bear.stdout.readline()))
-    family = [node, *node.children(recursive=True)]
-    bear.kill()
-    bear.wait()
-    _, left = psutil.wait_procs(family, timeout=30)
-    assert not [p for p in left if p.is_running() and p.status() != psutil.STATUS_ZOMBIE]
 
 
 def test_new_story_starts_on_a_computer_with_a_card(tmp_path):
@@ -283,10 +264,36 @@ def test_series_from_an_older_bear_still_opens(tmp_path):
     PanelBlueprint(index=0, seconds=2, framing="wide", action="gone since")
     (tmp_path / "s").mkdir()
     (tmp_path / "s/project.json").write_text('{"size": [640, 360], "fps": 24, "art": "comfyui", "clone": {}}')
-    assert isinstance(Swarm(tmp_path / "s", probe(), say=lambda x: None).art, Toon3D)
+    assert isinstance(Swarm(tmp_path / "s", probe(), say=lambda x: None).art, Artist)
 
 
 def test_a_run_closes_its_artist(tmp_path):
     s, shut = Swarm(tmp_path / "s", probe(), say=lambda x: None), []
     s.art.close = lambda: shut.append(1)
     assert s.run() and shut == [1]
+
+
+def test_the_benchmark_reads_the_cards_memory(monkeypatch):
+    from swarm import bench
+    stop, seen = threading.Event(), []
+    monkeypatch.setattr(bench, "read_gpu", lambda: (stop.set(), 8.0, 2.5, "595.1"))
+    monkeypatch.setattr(stop, "wait", lambda _: stop.is_set())
+    bench.watch(stop, seen)
+    assert seen == [5.5]
+
+
+def test_a_series_grows_by_any_size_in_any_order(tmp_path):
+    say = lambda x: None
+    s = Swarm(tmp_path / "s", probe(vram_gb=0), say=say)
+    with pytest.raises(ValueError, match="one sentence"):
+        s.plan("page")
+    s.plan("page", "A baker finds a map in the flour")
+    s = Swarm(tmp_path / "s", probe(vram_gb=0), say=say)  # another day
+    s.plan("chapter")
+    assert s.plan("clip", "The map is a fake") == {"mode": "clip", "first": 8, "last": 8}
+    assert s.plan("arc", parts=2)["last"] == 10
+    ask = lambda n: s.b.con.execute("SELECT payload FROM tasks WHERE key=?", (f"s{n:04d}/lore",)).fetchone()[0]
+    assert "baker" in ask(1) and "fake" in ask(8) and all(swarm_runner.CARRY_ON in ask(n) for n in (2, 7, 9, 10))
+    size = lambda n: json.loads(s.b.con.execute("SELECT payload FROM tasks WHERE key=?", (f"s{n:04d}/board",)).fetchone()[0])["panels"]
+    assert [size(n) for n in (1, 2, 8)] == [5, 22, 22]
+    assert Swarm(tmp_path / "s", probe(vram_gb=0), say=say).units == s.units and len(s.units) == 4

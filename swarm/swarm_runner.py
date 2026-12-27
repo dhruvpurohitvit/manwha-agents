@@ -29,7 +29,9 @@ class GpuStage:
 
     def __init__(self, slots: int, multiplex: bool, waiting):
         MODELS.mkdir(exist_ok=True)
-        self.multiplex, self.waiting, self.now, self.lease = multiplex, waiting, None, None
+        self.multiplex, self.waiting = multiplex, waiting
+        self.now: str | None = None
+        self.lease: contextlib.AbstractContextManager | None = None
         self.mutex, self.sem, self.lock = VramMutex(MODELS / "gpu.db", 1), threading.Semaphore(max(1, slots)), threading.Lock()
         self.unload = {"board": Writer.unload, "voice": Chatterbox.unload, "art": visual.PAINTER.stop}
         self.loads: list[str] = []
@@ -132,7 +134,7 @@ class Swarm:
     def do_board(self, t):
         s = t["key"].split("/")[0]
         w = Writer(self.p.llm, self.p.ctx, self.p.gpu_slots > 0)
-        panels, hand, stats = write_segment(w, self.b.result(f"{s}/lore"), t["payload"]["panels"], t["payload"]["seed"] * 100 + t["segment"])
+        panels, hand, stats = write_segment(w, self.b.result(f"{s}/lore"), t["payload"]["panels"], t["payload"]["seed"] * 100 + t["segment"], note=lambda step: self.b.log(t["key"], "now", step))
         text = self.b.result(f"{s}/lore")["request"]
         self.lore.save_handoff(hand)
         self.lore.remember(t["segment"], f"Decided by the author: {text}")
@@ -296,4 +298,4 @@ class Swarm:
         return [SegmentManifest.model_validate_json(f.read_text(encoding="utf8")) for f in sorted((self.dir / "clips").glob("s*/manifest.json"))]
 
     def episode(self, title: str) -> dict:
-        return stitch(self.manifests(), self.dir / "episode.mp4", title)
+        return stitch(self.manifests(), self.dir / "episode.mp4", title, units=self.units)
