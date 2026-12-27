@@ -138,7 +138,7 @@ def test_painter_is_told_who_was_invented_and_where():
     look = describe(dict(age="old", gender="she", hair="silver", mark="an eye patch"))
     p = PanelBlueprint(index=0, seconds=2, framing="close", location="alley", cast=[CastMember(id="mora", emotion="angry")])
     t = Painted.words(None, p, {"mora": N(look=look, outfit="a patched sailor coat")}, "a floating harbour town")
-    assert "an old woman with silver hair and an eye patch, a patched sailor coat" in t and "detailed alley that belongs in a floating harbour town" in t
+    assert "an old woman with silver hair and an eye patch, wearing a patched sailor coat" in t and "detailed alley that belongs in a floating harbour town" in t
 
 
 def test_a_narrated_line_keeps_only_the_speech():

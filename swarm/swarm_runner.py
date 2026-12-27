@@ -137,9 +137,10 @@ class Swarm:
 
     def do_art(self, t):
         p = PanelBlueprint(**t["payload"]["panel"])
+        about = self.lore.about()
         p.seed += 7919 * t["payload"].get("redo", 0)
         # One name per attempt: a slow, replaced worker can never overwrite newer art.
-        return self.art.draw(p, self.w, self.h, self._dir(t) / f"art-{t['token'][:8]}", sheets=self.lore.characters(), world=self.lore.about()["world"]), []
+        return self.art.draw(p, self.w, self.h, self._dir(t) / f"art-{t['token'][:8]}", sheets=self.lore.characters(), world="" if about["today"] == "yes" else about["world"]), []
 
     def do_voice(self, t):
         p = PanelBlueprint(**t["payload"]["panel"])

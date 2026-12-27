@@ -1,6 +1,6 @@
 """Drawing engines behind one interface: a panel blueprint in, picture layers out."""
 from __future__ import annotations
-import atexit, base64, json, os, re, socket, subprocess, threading, time
+import atexit, base64, json, os, socket, subprocess, threading, time
 from pathlib import Path
 import cv2, httpx, numpy as np, yaml
 from . import MODELS, ROOT, read_image, write_image
@@ -151,10 +151,6 @@ def grade(im: np.ndarray, g: dict, seed: int) -> np.ndarray:
     return (np.clip(x, 0, 1) * 255).round().astype(np.uint8)
 
 
-def elsewhere(world: str) -> bool:
-    return bool(world) and not re.search(r"\b(modern|present|today|contemporary|city|20[0-4]\d)", world.lower())
-
-
 def over_image(im: np.ndarray, layer: str) -> np.ndarray:
     x = read_image(layer).astype(np.float32)
     a = x[..., 3:] / 255
@@ -201,21 +197,22 @@ class Painted:
         self.toon = Toon3D(gpu)
 
     def words(self, p: PanelBlueprint, sheets: dict, world: str = "") -> str:
-        st = style()
+        """world is given only when the story is not set in today's world, which is all the 3D places can show."""
+        st, place = style(), p.place or p.location
         parts = [(getattr(sheets.get(c.id), "look", ""), getattr(sheets.get(c.id), "outfit", ""), st["feel"].get(c.emotion, c.emotion)) for c in p.cast]
         who = " and ".join(", ".join(x for x in (look, wear and "wearing " + wear, feel) if x) for look, wear, feel in parts)
         wear = " and ".join(w for _, w, _ in parts if w)
         return (f"Repaint this image as a finished panel of a Korean action manhwa. {'It shows ' + who + '. ' if who else ''}{PEOPLE[len(p.cast)]} "
                 "Do not zoom or crop: every person stays exactly the same size, in the same place and pose, seen from the same camera angle. Keep the hairstyle and hair colour. "
                 f"{'Completely replace the clothes in this image with: ' + wear + '. Remove any school uniform, bow, tie, vest or skirt that is not in that description. ' if wear else ''}"
-                f"{'Replace the blurred background with a detailed ' + p.location + ' that belongs in ' + world + '. ' if elsewhere(world) else ''}"
+                f"{'Replace the blurred background with a detailed ' + place + ' that belongs in ' + world + '. ' if world else 'The background is ' + place + '. '}"
                 f"{st['face'] + ' ' if p.framing in ('close', 'medium') and p.cast else ''}{st['look']} Lighting: {st['light'].get(p.mood, p.mood)}. {st['avoid']}")
 
     def draw(self, p: PanelBlueprint, w: int, h: int, out: Path, sheets: dict | None = None, world: str = "") -> dict:
         art = self.toon.draw(p, w, h, out, sheets)
         L = art["layers"]
         src = flatten(L, "env", "ch")
-        if elsewhere(world):  # the 3D places are modern; keep only their light and let the painter build the real one
+        if world:  # the 3D places are modern; keep only their light and let the painter build the real one
             soft = flatten(L, "env")
             soft = cv2.GaussianBlur(soft, (0, 0), max(soft.shape) / 60)
             src = over_image(soft, L["ch"]) if "ch" in L else soft
