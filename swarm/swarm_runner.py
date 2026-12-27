@@ -207,7 +207,7 @@ class Swarm:
         (self.dir / "clips" / s / "panels").mkdir(exist_ok=True)
         for i, x in enumerate(mv):  # the book is laid out from these
             shutil.copyfile(x["still"], self.dir / "clips" / s / "panels" / f"{i:03d}.jpg")
-        strip(shots, [p.framing for p in panels], self.dir / "clips" / s / "strip.jpg")
+        strip(shots, panels, self.dir / "clips" / s / "strip.jpg")
         self.lore.checkpoint(t["segment"], self.dir / "clips" / s / "checkpoint.json")
         return {"manifest": str(self.dir / "clips" / s / "manifest.json"), "seconds": m.seconds}, []
 

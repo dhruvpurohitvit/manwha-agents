@@ -119,6 +119,7 @@ def main() -> int:
     x = sub.add_parser("book", help="turn a series into a print PDF, an e-book and a reader that plays its videos")
     x.add_argument("--project", default="projects/default")
     x.add_argument("--bleed", action="store_true", help="add 0.125 inch around the PDF pages for a printer to cut off")
+    x.add_argument("--no-video", action="store_true", help="leave the films out of the e-book, because some shops refuse them")
     x = sub.add_parser("bench", help="make one real clip and print the speed and memory this computer reached")
     x.add_argument("--project", default="projects/bench")
     x.add_argument("--mode", choices=("page", "clip", "chapter"), default="clip")
@@ -171,7 +172,7 @@ def main() -> int:
     elif a.cmd == "book":
         from .book import make as bind
         try:
-            r = bind(Path(a.project), a.bleed)
+            r = bind(Path(a.project), a.bleed, video=not a.no_video)
         except ValueError as e:
             sys.exit(f"no book: {e}")
         print(f"{r['folder']}: reader.html, book.epub, book.pdf  {r['pages']} pages\nprint sharpness: usually {r['dpi']} dpi, lowest {r['dpi_low']} (printers like 300)")

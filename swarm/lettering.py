@@ -6,7 +6,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from . import ROOT
 
-FONTS = ROOT / "renderer/fonts"
+FONTS = ROOT / "swarm/fonts"
 INK, BAR = (20, 16, 25), "\ue000"  # BAR is a capital I without crossbars, added to our lettering font
 K = 3  # drawn this many times larger, then reduced, for smooth edges
 SMALL = {"a", "an", "the", "i", "to", "of", "and", "or", "but", "in", "on", "at", "my", "your", "is", "it's", "for"}
