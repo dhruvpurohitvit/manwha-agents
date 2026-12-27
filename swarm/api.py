@@ -122,7 +122,18 @@ def panels(b: Blackboard) -> list[dict]:
             t["page"] = t["clip"]
         elif r["status"] in ("leased", "dead"):
             t["now"] = "failed" if r["status"] == "dead" else t["now"] or r["kind"]
+    if r := b.con.execute("SELECT segment,payload FROM tasks WHERE kind='board' AND status IN('ready','leased') ORDER BY segment LIMIT 1").fetchone():
+        for n in range(json.loads(r["payload"]).get("panels", 0)):  # keep the places of the part that is being written
+            out[r["segment"], n + 1] = {"part": r["segment"], "n": n + 1, "art": 0, "page": 0, "voice": 0, "clip": 0, "now": "", "line": "", "what": ""}
     return list(out.values())
+
+
+def progress(b: Blackboard, first: int) -> float:
+    """The finished share of the last order. Parts that are not written yet count with the panels they will get."""
+    done, n = b.con.execute("SELECT SUM(status='done'),COUNT(*) FROM tasks WHERE segment>=?", (first,)).fetchone()
+    for r in b.con.execute("SELECT payload FROM tasks WHERE kind='board' AND status<>'done' AND segment>=?", (first,)):
+        n += 4 * json.loads(r["payload"]).get("panels", 0) + 1
+    return round((done or 0) / (n or 1), 3)
 
 
 def build(projects: Path = HOME / "projects", voice_dir: Path | None = None) -> FastAPI:
@@ -366,12 +377,13 @@ def build(projects: Path = HOME / "projects", voice_dir: Path | None = None) -> 
                "series": [{"id": n, "title": saved(n).get("title") or n.replace("-", " ").capitalize()} for n in sorted(p.parent.name for p in projects.glob("*/board.db")) if ID.fullmatch(n)],
                "size": cfg.get("size"), "voices": {"builtin": presets, "saved": sorted(p.parent.name for p in voices.root.glob("*/voice.json"))}, "casting": cfg["cast"],
                "workers": [{"name": w, "done": 0, "total": 0, "doing": ""} for w in WORKERS], "panels": [], "clips": [], "cast": [], "facts": [], "threads": [], "failed": [],
-               "left": 0, "panel_seconds": 0, "seconds_left": None, "last": 0, "episode": 0, "book": 0}
+               "left": 0, "progress": 0, "panel_seconds": 0, "seconds_left": None, "last": 0, "episode": 0, "book": 0}
         if b is None:
             return out
         out["workers"], out["panels"] = workers(b, live), panels(b)
         n = b.counts()
         out["left"] = n.get("ready", 0) + n.get("leased", 0)
+        out["progress"] = progress(b, cfg["units"][-1]["first"] if cfg["units"] else 1)
         out["last"] = b.con.execute("SELECT COALESCE(MAX(segment),0) FROM tasks").fetchone()[0]
         per, left = pace(b, prof)
         out["panel_seconds"], out["seconds_left"] = round(per, 1), round(left) if left is not None and live else None

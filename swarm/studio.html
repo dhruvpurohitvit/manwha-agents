@@ -319,9 +319,8 @@ function draw() {
   if (live) {
     const p = S.panels, painted = p.filter(t => t.art || t.page).length, on = S.workers.filter(w => w.doing), lead = ['Painter', 'Showrunner', 'Script-Doctor', 'Director', 'Scout', 'Publisher', 'Voice'].map(n => on.find(w => w.name === n)).find(Boolean);
     put($('doing'), stopping ? 'Pausing' : lead ? lead.doing.replace(/, and.*/, '') : 'Getting ready');
-    const done = S.workers.reduce((a, w) => a + (/Script|Director/.test(w.name) ? 0 : w.done), 0);
-    $('now').querySelector('i').style.setProperty('--p', done / (done + S.left || 1));
-    put($('count'), p.length ? `${painted} of ${p.length} panels painted` : 'The panels appear when the story is written'); put($('pace'), S.panel_seconds ? `${S.panel_seconds} s to paint a panel` : ''); put($('eta'), S.seconds_left == null ? (p.length ? 'Time left is shown after three panels' : '') : roughly(S.seconds_left));
+    $('now').querySelector('i').style.setProperty('--p', S.progress);
+    put($('count'), p.length ? `${painted} of ${p.length} panels painted` : ''); put($('pace'), S.panel_seconds ? `${S.panel_seconds} s to paint a panel` : ''); put($('eta'), S.seconds_left == null ? (p.length ? 'Time left is shown after three panels' : '') : roughly(S.seconds_left));
     $('stop').disabled = stopping; $('pausing').hidden = !stopping;
   }
   put($('ask'), begun ? 'What happens next?' : 'What happens first?');

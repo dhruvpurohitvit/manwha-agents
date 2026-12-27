@@ -242,7 +242,7 @@ def test_live_feed_shows_each_panel_and_survives_a_drop(tmp_path, monkeypatch):
     try:
         while not srv.started:
             time.sleep(.02)
-        url, painted, doing = f"http://127.0.0.1:{srv.servers[0].sockets[0].getsockname()[1]}", set(), set()
+        url, painted, doing, share = f"http://127.0.0.1:{srv.servers[0].sockets[0].getsockname()[1]}", set(), set(), []
         assert httpx.post(url + "/api/x/make", json=ORDER, headers=H, trust_env=False).status_code == 200
         for drop in (3, 99):  # the first connection is cut after three messages; the second begins with everything so far
             with httpx.stream("GET", url + "/api/events?name=x", timeout=20, trust_env=False) as r:
@@ -251,11 +251,12 @@ def test_live_feed_shows_each_panel_and_survives_a_drop(tmp_path, monkeypatch):
                 for line in r.iter_lines():
                     if line.startswith("data: "):
                         s, n = json.loads(line[6:]), n + 1
+                        share.append(s["progress"])
                         painted.add(sum(bool(t["art"]) for t in s["panels"]))
                         doing |= {w["name"] for w in s["workers"] if w["doing"]}
                         if n >= drop or s["clips"] and not s["busy"]:
                             break
-        assert s["clips"] and len(painted) >= 4 and {"Painter", "Script-Doctor", "Publisher"} <= doing
+        assert s["clips"] and len(painted) >= 4 and {"Painter", "Script-Doctor", "Publisher"} <= doing and share == sorted(share) and share[-1] == 1  # never backwards
     finally:
         srv.should_exit = True
         th.join(10)
