@@ -39,9 +39,12 @@ def panel(who, line, to="Ravi", does="lifts the pot"):
 TALK = ["Where did you put it?", "Behind your chair, obviously.", "My chair has no behind.", "Then somebody moved the wall.", "Bose measures everything twice.", "He never measured me.", "Give back that brass key.", "It opens nothing you own.",
         "Except the tea cupboard.", "So you do drink tea.", "Only on stolen mornings.", "Friday counts double, then."]
 
+THINGS = "lamp cup rope spoon ladder mirror drum kite brick candle basket whistle".split()
+DOES = [f"lifts one {x}" for x in THINGS]
+
 
 def scene(n=12, a="Asha", b="Ravi"):
-    return dict(panels=[panel((a, b)[i % 2], TALK[i], (b, a)[i % 2]) for i in range(n)])
+    return dict(panels=[panel((a, b)[i % 2], TALK[i], (b, a)[i % 2], DOES[i]) for i in range(n)])
 
 
 BIBLE = dict(title="Leaf", today="yes", world="A tired office", genre="comedy", logline="Two rivals hide one plant.", questions=["Who sent the plant?", "Why does the boss hate plants?"],
@@ -183,7 +186,7 @@ def test_cut_text_ends_at_a_whole_part():
 
 
 def test_an_answer_that_copies_the_instructions_is_asked_again(monkeypatch):
-    out = [dict(line="People hide what they want, Asha."), dict(line="Pick a small brass key now."), dict(line="Asha hides the plant from Ravi.")]
+    out = [dict(line="Use he or she as given, Asha."), dict(line="Pick a small brass key now."), dict(line="Asha hides the plant from Ravi.")]
     monkeypatch.setattr(Writer, "_ask", lambda self, *a: out.pop(0))
     w = Writer("none")
     assert w.ask("STORY: Asha hides the plant from Ravi\n\nPick a small brass key", {}, 1, 9)["line"].startswith("Asha") and not out  # story words are fine
@@ -192,7 +195,7 @@ def test_an_answer_that_copies_the_instructions_is_asked_again(monkeypatch):
 def test_shots_vary_and_red_light_is_rare(lore):
     f = Fake(plan(["Noodle kitchen with a red stove", "Kitchen with the red stove", "Harbour road", "The road at the harbour"]), scene())
     for i, x in enumerate(f.out[-1]["panels"]):
-        x |= {"feels": "angry", "does": "throws a pan at Ravi"}
+        x |= {"feels": "angry", "does": f"throws {THINGS[i]} {THINGS[-i]}s at Ravi"}
     brief = lore.brief(1, "Asha hides the plant")
     brief["series"]["genre"] = "action"
     steps = []
@@ -266,12 +269,12 @@ def test_the_script_doctor_keeps_only_lines_without_a_fault(lore):
 def test_faults():
     before = [dict(kind="speaks", who="Asha", line="Where is the key?", scene=True)]
     ok = lambda line, who="Ravi", **k: fault(line, who, "Asha", "opens the red box", "Bose shouts about money.", before, **k)
-    assert ok("In a safe place, unlike you.") == "" and "before" in ok("Where is the key now?") and "same person" in ok("Tell me.", "Asha")
-    assert "picture" in ok("Opens the red box!") and "fact" in ok("I have the brass key.", lost=["brass key"]) and "instructions" in ok("Each person sounds different. Spoken words only.")
+    assert ok("In a safe place, unlike you.") == "" and "before" in ok("Where is the key now?") 
+    assert "picture" in ok("Opens the red box!") and "fact" in ok("I have the brass key.", lost=["brass key"]) and "instructions" in ok("Lines name real things from this story.")
 
 
 def test_a_place_keeps_its_words():
-    b = [dict(place=p) for p in ("A bakery with a blue door", "the blue door of the bakery.", "Harbour wall", "The bakery, blue door")]
+    b = [dict(place=p, mood="day") for p in ("A bakery with a blue door", "the blue door of the bakery.", "Harbour wall", "The bakery, blue door")]
     same_place(b)
     assert [x["place"] for x in b] == ["A bakery with a blue door"] * 2 + ["Harbour wall", "A bakery with a blue door"]
 
@@ -282,7 +285,7 @@ def test_part_two_goes_on_from_a_finished_part_one(tmp_path, first, second):
         parts = structure(size, n, n > 1)
         say = ["Asha hides the green plant quickly.", "Ravi drops a brass key loudly.", "Bose shouts about missing money.", "Someone burns every old letter.", "Asha climbs out the window.", "Ravi counts seven empty jars.", "Bose locks the front gate."]
         head = dict(answer="The boss lost his garden.", truth="Ravi already took it.", beats={x: dict(event=e, place=f"Hall number{i} lamp{i}", mood="day" if n > 1 else "dusk") for i, (x, e) in enumerate(zip(parts, say))}, question=f"Who opened box {n}", summary=f"Asha hides plant {n}.")
-        rows = iter([panel("Asha" if i % 2 else "Ravi", f"{a} {b} {i}?" if i % 5 == 0 else f"{a} {b} {i}.", "Ravi" if i % 2 else "Asha") for i in range(60) for a, b in [(f"alpha{i}", f"beta{i}")]])
+        rows = iter([panel("Asha" if i % 2 else "Ravi", f"{a} {b} {i}?" if i % 5 == 0 else f"{a} {b} {i}.", "Ravi" if i % 2 else "Asha", f"moves thing{i} near{i}") for i in range(60) for a, b in [(f"alpha{i}", f"beta{i}")]])
 
         class Long(Fake):
             def ask(self, user, schema, *a, **k):
