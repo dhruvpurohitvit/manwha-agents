@@ -1,10 +1,11 @@
-"""A series as a book: a 6x9 inch print PDF, a fixed-layout EPUB 3, and an offline reader that also plays each chapter's video."""
+"""A series as a book: a 6x9 inch print PDF, a fixed-layout EPUB 3, and an offline reader. Both screen books also play each chapter's video."""
 from __future__ import annotations
-import functools, html, io, itertools, json, math, os, random, shutil, statistics, subprocess, time, uuid, zipfile
+import html, io, itertools, json, math, os, random, shutil, statistics, subprocess, time, uuid, zipfile
 from dataclasses import dataclass, replace
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
-from .lettering import FONTS, wrap
+from .chapter_stitcher import _list, ff
+from .lettering import font, scroll, wrap
 from .schemas import PanelBlueprint, SegmentManifest
 
 DPI, BLEED = 300, 38  # every page is drawn with 1/8 inch (37.5 px) around it that a printer may cut off
@@ -14,6 +15,7 @@ SIDE, TOP, FOOT = BLEED + 112, BLEED + 120, BLEED + 165  # margins
 IW, IH, GX, GY = FW - 2 * SIDE, FH - TOP - FOOT, 30, 44  # the grid and its gutters
 EDGE = BLEED + 45  # faces and bubbles stay this far from an edge that will be cut
 VIEW = (1200, 1800)  # page size on screens
+STRIP, SLICE, ARC = 800, 2400, 6  # width and piece height of the scrolling version, and how many parts of an arc make a chapter
 INK, PAPER, HOT = "#141019", "#ffffff", "#ff5a1f"
 
 
@@ -59,6 +61,20 @@ def frames(clip: Path, results: list[dict]) -> None:
     tmp.replace(clip / "panels")
 
 
+def groups(units: list[dict], parts: list[int]) -> list[list[int]]:
+    """Which parts make up each chapter. A chapter unit is one, page units in a row are one, an arc gives one for each 6 parts."""
+    out, left, page = [], set(parts), False
+    for u in sorted(units, key=lambda u: u["first"]):
+        ns = [n for n in range(u["first"], u["last"] + 1) if n in left]
+        left -= set(ns)
+        step = {"arc": ARC, "clip": 1}.get(u["mode"], len(ns) or 1)
+        new = [ns[i:i + step] for i in range(0, len(ns), step)]
+        if u["mode"] == "page" and page and new and out[-1][-1] + 1 == ns[0]:
+            out[-1] += new.pop()
+        out, page = out + new, u["mode"] == "page"
+    return sorted(out + [[n] for n in left])  # parts from before units existed
+
+
 def load(project: Path) -> tuple[str, list[dict]]:
     files = sorted((project / "clips").glob("s*/manifest.json"))
     if not files:
@@ -73,7 +89,7 @@ def load(project: Path) -> tuple[str, list[dict]]:
         title = title if known == "Untitled" else known
     if (project / "series.json").is_file():
         title = json.loads((project / "series.json").read_text(encoding="utf8")).get("title") or title
-    out = []
+    parts = {}
     for f in files:
         d, m = f.parent, SegmentManifest.model_validate_json(f.read_text(encoding="utf8"))
         res = [board and board.result(f"{d.name}/p{p.index:03d}/move") for p in m.panels]
@@ -83,12 +99,19 @@ def load(project: Path) -> tuple[str, list[dict]]:
                 raise ValueError(f"{d.name} has no saved pictures and its board is missing, so its pages cannot be made")
             frames(d, res)
         pics = [picture(p, f, r, names) for p, f, r in zip(m.panels, stills, res)]
+        parts[m.segment] = {"m": m, "id": d.name, "pics": pics, "clip": d / "clip.mp4", "sub": "" if clean(m.title) == f"Part {m.segment}" else clean(m.title)}
+    saved = project / "project.json"
+    units = json.loads(saved.read_text(encoding="utf8")).get("units") or [] if saved.is_file() else []
+    out = []
+    for i, g in enumerate(groups(units, list(parts))):
+        ps = [parts[n] for n in g]
+        pics, first = [x for p in ps for x in p["pics"]], ps[0]
         if not any(x.loud for x in pics):
             n = len(pics)  # an impact panel becomes the splash, unless that would leave one panel alone on a page
-            for x in sorted((x for i, x in enumerate(pics) if (x.p.framing == "clash" or x.p.sfx == "impact") and i != 1 and i != n - 2), key=lambda x: x.p.framing != "clash")[:1]:
+            for x in sorted((x for i, x in enumerate(pics) if (x.p.framing == "action" or x.p.sfx == "impact") and i != 1 and i != n - 2), key=lambda x: x.p.framing != "action")[:1]:
                 x.loud = True
-        name = clean(m.title)
-        out.append({"id": d.name, "n": m.segment, "name": f"Chapter {m.segment}" + ("" if name == f"Part {m.segment}" else f": {name}"), "sub": "" if name == f"Part {m.segment}" else name, "pics": pics, "video": d / "clip.mp4"})
+        n = i + 1 if units else g[0]
+        out.append({"id": first["id"], "n": n, "name": f"Chapter {n}" + (f": {first['sub']}" if first["sub"] else ""), "sub": first["sub"], "pics": pics, "parts": ps, "shape": (first["m"].width, first["m"].height)})
     return clean(title) or "Untitled", out
 
 
@@ -96,17 +119,18 @@ def picture(p: PanelBlueprint, file: Path, r: dict | None, names: dict) -> Pic:
     with Image.open(file) as im:
         a = im.width / im.height
     faces = words = ()
-    if r is None or p.framing == "clash":  # unknown contents, or a big sound word: show all of it
+    if r is None or p.noise or getattr(p, "sfx", "") == "impact" and p.framing == "action":  # unknown contents, or a big sound word: show all of it
         safe = (.03, .03, .97, .97)
     else:  # a face box has no hair in it, an angry bubble has spikes, and the camera has moved a little since they were measured
         grow = lambda b, x, up, down: (b[0] - (b[2] - b[0]) * x, b[1] - (b[3] - b[1]) * up, b[2] + (b[2] - b[0]) * x, b[3] + (b[3] - b[1]) * down)
-        faces, spike = tuple(r.get("faces") or []), .1 * any(c.id == p.speaker and c.emotion in ("angry", "shocked") for c in p.cast)
+        faces, spike = tuple(r.get("faces") or []), .1 * (p.delivery == "speech" and any(c.id == p.speaker and c.emotion in ("angry", "shocked") for c in p.cast))  # clips from before shouts had their own bubble
         words = (grow(r["bubble"]["box"], spike, spike, spike),) if r.get("bubble") else ()
         keep = [grow(b, .15, .4, .1) for b in faces] + list(words)
         lo, hi = zip(*[(b[:2], b[2:]) for b in keep]) if keep else ((), ())
         safe = (*(max(0, min(x) - .02) for x in zip(*lo)), *(min(1, max(x) + .02) for x in zip(*hi))) if lo else None
     who = lambda i: names.get(i) or i.replace("_", " ").title()
-    alt = f"{' and '.join(who(c.id) for c in p.cast) or p.location.title()}, {'a clash' if p.framing == 'clash' else p.framing + ' shot'}."
+    alt = f"{' and '.join(who(c.id) for c in p.cast) or 'The scene'}, {p.framing.replace('_', ' ')} shot."
+    alt += f" {clean(p.action).rstrip('.')}." if clean(p.action) else ""
     alt += f" At {clean(p.place).rstrip('.')}." if clean(p.place) else ""
     alt += f" {'Caption' if p.speaker in (None, 'narrator') else who(p.speaker) + ' says'}: “{clean(p.line)}”" if clean(p.line) else ""
     return Pic(p, file, a, safe, alt, bool(getattr(p, "peak", False)), faces, words)
@@ -145,8 +169,8 @@ def arrange(pics: list[Pic], shape: tuple) -> tuple[float, list] | None:
     rows = [[next(it) for _ in range(n)] for n in shape]
     if len(rows) > 1 and any(len(r) == 3 and r[0].a > 1 for r in rows):
         return None  # three wide pictures side by side are too small to read
-    top = len(rows[0]) == 1 and side(rows[0][0]) and (not rows[0][0].safe or rows[0][0].safe[1] > .12) and (rows[0][0].p.framing in ("wide", "clash") or rows[0][0].p.index % 3 == 0)  # opens at the very edge of the page
-    wide = [len(r) == 1 and side(r[0]) and (r[0].p.framing in ("wide", "clash") or top and i == 0) for i, r in enumerate(rows)]
+    top = len(rows[0]) == 1 and side(rows[0][0]) and (not rows[0][0].safe or rows[0][0].safe[1] > .12) and (rows[0][0].p.framing in ("wide", "action") or rows[0][0].p.index % 3 == 0)  # opens at the very edge of the page
+    wide = [len(r) == 1 and side(r[0]) and (r[0].p.framing in ("wide", "action") or top and i == 0) for i, r in enumerate(rows)]
     ws = [(FW if b else IW) - GX * (len(r) - 1) for r, b in zip(rows, wide)]
     high = lambda f: [w / sum(f(x) for x in r) for w, r in zip(ws, rows)]
     mid, tall, flat = high(lambda x: x.a), [min(t, w / (r[0].a * (r[0].safe[2] - r[0].safe[0]) * FW / (FW - 2 * EDGE))) if b and r[0].safe else t for t, w, r, b in zip(high(lambda x: x.lo), ws, rows, wide)], high(lambda x: x.hi)
@@ -171,7 +195,7 @@ def arrange(pics: list[Pic], shape: tuple) -> tuple[float, list] | None:
         for c, q in zip(cw, r):
             cells.append((q, x, y, c, h * k))
             crop = min(c / (h * k), q.a) / max(c / (h * k), q.a)
-            words = .056 * min(1, q.a) * max(h * k, c / q.a) * 72 / DPI  # letter size in points
+            words = .055 * min(1, q.a) * max(h * k, c / q.a) * 72 / DPI  # letter size in points
             bad += ((1 - crop) + (max(0, 8 - words) ** 2 / 3 if q.p.line else 0)) / len(pics)
             x += c + GX
         y += h * k + gap
@@ -204,11 +228,6 @@ def pages(pics: list[Pic]) -> list[list]:
 
 
 # ---- drawing ----
-@functools.lru_cache(64)
-def font(name: str, px: int):
-    return ImageFont.truetype(str(FONTS / f"{name}.ttf"), px)
-
-
 def fit(d, text: str, name: str, px: int, w: int, h: int):
     """The largest size at which the text fits the box."""
     while True:
@@ -253,7 +272,7 @@ class Artist:
             t, z = r.random() * math.tau, r.uniform(.004, .016)
             far, near = FH, r.uniform(.34, .8) * FW
             d.polygon([(FW / 2 + math.cos(t) * near, y + h / 2 + math.sin(t) * near)] + [(FW / 2 + math.cos(t + j) * far, y + h / 2 + math.sin(t + j) * far) for j in (-z, z)], fill="white" if i % 3 == 0 else glow)
-        if side(q) or q.p.framing == "clash":
+        if side(q) or q.p.framing == "action":
             page.paste(self.cut(q, FW, h, EDGE, EDGE) or self.cut(q, FW, h, force=True), (0, y))
             d.rectangle([-20, y - 9, FW + 20, y + h + 9], outline=INK, width=20)
         else:
@@ -360,13 +379,18 @@ def pdf(out: Path, jpgs: list[Path], title: str, bleed: bool) -> None:
         f.write(f"xref\n0 {len(at) + 1}\n0000000000 65535 f \n".encode() + b"".join(b"%010d 00000 n \n" % a for a in at) + f"trailer << /Size {len(at) + 1} /Root 1 0 R /Info 3 0 R >>\nstartxref\n{x}\n%%EOF\n".encode())
 
 
-def epub(out: Path, book: dict, folder: Path, key: str) -> None:
+def epub(out: Path, book: dict, folder: Path, key: str, film: bool = True) -> None:
+    """With film, each chapter's first page carries its video. The poster is that page's own picture, so nothing else moves."""
     e, n = lambda t: html.escape(t, quote=True), len(book["pages"])
     doc = lambda head, body: f'<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="en" xml:lang="en"><head><meta charset="utf-8"/>{head}</head><body>{body}</body></html>'
     size = f"width={VIEW[0]}, height={VIEW[1]}"
-    items = "".join(f'<item id="i{i}" href="{p["src"]}" media-type="image/jpeg"{" properties=" + chr(34) + "cover-image" + chr(34) if i == 0 else ""}/><item id="p{i}" href="p{i + 1:03d}.xhtml" media-type="application/xhtml+xml"/>' for i, p in enumerate(book["pages"]))
+    films = {c["page"]: (c, i) for i, c in enumerate(book["chapters"])} if film else {}
+    items = "".join(f'<item id="v{i}" href="{c["video"]}" media-type="video/mp4"/><item id="s{i}" href="pages/poster{i + 1}.jpg" media-type="image/jpeg"/>' for c, i in films.values())
+    items += "".join(f'<item id="i{i}" href="{p["src"]}" media-type="image/jpeg"{" properties=" + chr(34) + "cover-image" + chr(34) if i == 0 else ""}/><item id="p{i}" href="p{i + 1:03d}.xhtml" media-type="application/xhtml+xml"/>' for i, p in enumerate(book["pages"]))
     spine = "".join(f'<itemref idref="p{i}" properties="page-spread-{"left" if i % 2 else "right"}"/>' for i in range(n))
-    meta = {"accessMode": ["visual", "textual"], "accessModeSufficient": ["visual", "textual"], "accessibilityFeature": ["alternativeText", "tableOfContents"], "accessibilityHazard": ["none"], "accessibilitySummary": ["Every page is a picture. Its text alternative names who is shown and gives all spoken lines."]}
+    meta = {"accessMode": ["visual", "textual"], "accessModeSufficient": ["visual", "textual"], "accessibilityFeature": ["alternativeText", "tableOfContents"], "accessibilityHazard": ["unknown" if film else "none"], "accessibilitySummary": ["Every page is a picture. Its text alternative names who is shown and gives all spoken lines." + film * " Each chapter also has a video that tells the same story with voices, and may flash."]}
+    if film:
+        meta["accessMode"].append("auditory")
     opf = f"""<?xml version="1.0" encoding="utf-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id" xml:lang="en"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
 <dc:identifier id="id">urn:uuid:{uuid.uuid5(uuid.NAMESPACE_URL, "bear:" + key)}</dc:identifier><dc:title>{e(book["title"])}</dc:title><dc:language>en</dc:language><dc:description>AI-generated story and pictures, made with Bear.</dc:description>
@@ -380,14 +404,52 @@ def epub(out: Path, book: dict, folder: Path, key: str) -> None:
         z.writestr("META-INF/container.xml", '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
         z.writestr("OEBPS/book.opf", opf)
         z.writestr("OEBPS/nav.xhtml", doc(f"<title>{e(book['title'])}</title>", nav))
-        css = f"html,body{{margin:0;padding:0}}img{{display:block;width:{VIEW[0]}px;height:{VIEW[1]}px}}"
+        css = f"html,body{{margin:0;padding:0}}img{{display:block;width:{VIEW[0]}px;height:{VIEW[1]}px}}video{{position:absolute;left:0;top:0;width:{VIEW[0]}px;background:#000}}"
+
+        def video(i: int) -> str:
+            if i not in films:
+                return ""
+            c, k = films[i]
+            high = min(1000, round(VIEW[0] * c["h"] / c["w"]))
+            with Image.open(folder / book["pages"][i]["src"]) as im:
+                im.crop((0, 0, VIEW[0], high)).save(b := io.BytesIO(), "JPEG", quality=88)
+            z.writestr(f"OEBPS/pages/poster{k + 1}.jpg", b.getvalue(), zipfile.ZIP_STORED)
+            z.write(folder / c["video"], "OEBPS/" + c["video"], zipfile.ZIP_STORED)
+            return f'<video controls="controls" preload="none" poster="pages/poster{k + 1}.jpg" style="height:{high}px" aria-label="{e("Video of " + c["name"])}"><source src="{c["video"]}" type="video/mp4"/><p>This reader cannot play video. The next pages tell the whole chapter.</p></video>'
         for i, p in enumerate(book["pages"]):
-            z.writestr(f"OEBPS/p{i + 1:03d}.xhtml", doc(f'<title>{e(book["title"])}, page {i + 1}</title><meta name="viewport" content="{size}"/><style>{css}</style>', f'<div><img src="{p["src"]}" alt="{e(p["alt"])}"/></div>'))
+            z.writestr(f"OEBPS/p{i + 1:03d}.xhtml", doc(f'<title>{e(book["title"])}, page {i + 1}</title><meta name="viewport" content="{size}"/><style>{css}</style>', f'<div><img src="{p["src"]}" alt="{e(p["alt"])}"/>{video(i)}</div>'))
             z.write(folder / p["src"], "OEBPS/" + p["src"], zipfile.ZIP_STORED)
 
 
-def make(project: Path, bleed: bool = False) -> dict:
-    """Builds everything beside the old book, then swaps it in, so a failure never leaves half a book."""
+def film(c: dict, to: Path) -> None:
+    """The chapter's video: its only clip, or its clips one after another with the pictures untouched."""
+    clips = [p["clip"] for p in c["parts"]]
+    if len(clips) > 1:
+        names = _list(clips, to.with_suffix(".txt"))
+        ff("-f", "concat", "-safe", 0, "-i", names, "-c:v", "copy", "-af", "aresample=async=1", "-c:a", "aac", "-b:a", "192k", "-metadata", "comment=AI-generated story and voices", "-movflags", "+faststart", to)
+        return names.unlink()
+    try:
+        os.link(clips[0], to)  # the same file twice costs no disk
+    except OSError:
+        shutil.copyfile(clips[0], to)
+
+
+def long(c: dict, folder: Path, start: int) -> list[dict]:
+    """The chapter as a scrolling strip, in pieces that a phone can load one by one."""
+    out, before = [], None
+    for part in c["parts"]:
+        page = scroll([Image.open(q.file) for q in part["pics"]], [q.p for q in part["pics"]], STRIP, before)
+        for y in range(0, page.height, SLICE):
+            im, src = page.crop((0, y, page.width, min(page.height, y + SLICE))), f"pages/{start + len(out)}.jpg"
+            im.save(folder / src, quality=82)
+            out.append({"src": src, "w": im.width, "h": im.height, "alt": " ".join(q.alt for q in part["pics"]) if y == 0 else ""})
+        before = part["pics"][-1].p
+    return out
+
+
+def make(project: Path, bleed: bool = False, video: bool = True) -> dict:
+    """Builds everything beside the old book, then swaps it in, so a failure never leaves half a book.
+    video=False leaves the video out of the EPUB, for stores that refuse it. The reader always has it."""
     project = Path(project)
     title, chapters = load(project)
     art, sheets = Artist(), []  # sheets: (what draws the page, its text alternative, its chapter)
@@ -414,7 +476,7 @@ def make(project: Path, bleed: bool = False) -> dict:
         shutil.rmtree(d, ignore_errors=True)
     for d in ("pages", "video", "print"):
         (tmp / d).mkdir(parents=True)
-    book = {"title": title, "pages": [], "chapters": [{"name": c["name"], "page": c["page"], "video": f"video/{c['id']}.mp4"} for c in chapters]}
+    book = {"title": title, "pages": [], "chapters": [{"name": c["name"], "page": c["page"], "video": f"video/{c['id']}.mp4", "w": c["shape"][0], "h": c["shape"][1], "strip": []} for c in chapters]}
     for i, (draw, alt, ch) in enumerate(sheets):
         page, src = draw(i + 1), f"pages/{i + 1:03d}.jpg"
         page.save(tmp / "print" / f"{i:04d}.jpg", quality=92, subsampling=0, dpi=(DPI, DPI))
@@ -422,12 +484,12 @@ def make(project: Path, bleed: bool = False) -> dict:
         book["pages"].append({"src": src, "alt": alt, "ch": ch})
     pdf(tmp / "book.pdf", sorted((tmp / "print").iterdir()), title, bleed)
     shutil.rmtree(tmp / "print")
-    epub(tmp / "book.epub", book, tmp, f"{project.resolve().name}/{title}")
+    n = 10001  # numbered apart from the pages
     for c, b in zip(chapters, book["chapters"]):
-        try:
-            os.link(c["video"], tmp / b["video"])  # the same file twice costs no disk
-        except OSError:
-            shutil.copyfile(c["video"], tmp / b["video"])
+        film(c, tmp / b["video"])
+        b["strip"] = long(c, tmp, n)
+        n += len(b["strip"])
+    epub(tmp / "book.epub", book, tmp, f"{project.resolve().name}/{title}", video)
     data = json.dumps(book).replace("<", "\\u003c")
     (tmp / "reader.html").write_text(READER.replace("%BOOK%", data, 1).replace("%TITLE%", html.escape(title), 1), encoding="utf8")
     if out.exists():
@@ -438,7 +500,7 @@ def make(project: Path, bleed: bool = False) -> dict:
             raise ValueError("the old book is open in another program: close it and try again") from None
     tmp.replace(out)
     shutil.rmtree(old, ignore_errors=True)
-    return {"folder": str(out), "pages": len(sheets), "dpi": round(statistics.median(art.dpi)), "dpi_low": round(min(art.dpi)), "bleed": bleed}
+    return {"folder": str(out), "pages": len(sheets), "dpi": round(statistics.median(art.dpi)), "dpi_low": round(min(art.dpi)), "bleed": bleed, "video": video}
 
 
 READER = r"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>%TITLE%</title><style>
@@ -446,7 +508,9 @@ READER = r"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta na
 body{margin:0;min-height:100dvh;background:var(--night);color:#fff;font:16px/1.4 system-ui,"Segoe UI",sans-serif;display:flex;flex-direction:column}
 header,footer{display:flex;align-items:center;gap:12px;padding:10px clamp(12px,3vw,36px)}h1{font:italic 900 22px/1.1 Impact,"Arial Narrow",sans-serif;margin:0;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 button,select{font:inherit;font-weight:700;min-height:44px;padding:0 16px;border:2px solid var(--soft);border-radius:3px;background:var(--night);color:#fff;cursor:pointer}select{max-width:46vw;font-weight:400}button:disabled{opacity:.35;cursor:default}
-.mode{display:flex}.mode button+button{border-left:0;border-radius:0 3px 3px 0}.mode button:first-child{border-radius:3px 0 0 3px}.mode [aria-pressed=true]{background:var(--hot);border-color:var(--hot);color:#1d0900}
+#long{width:min(100%,800px);margin:auto;background:#0c0a10}#long section{padding-bottom:40px}#long h2{display:flex;align-items:center;gap:12px;margin:0;padding:22px 12px 14px;font:900 24px/1.15 Impact,"Arial Narrow",sans-serif;scroll-margin-top:66px}#long h2 span{flex:1}#long h2 button{font:700 16px system-ui,sans-serif}#long img{display:block;width:100%;height:auto}#long #stage{padding:0 0 14px}
+body.long header{position:sticky;top:0;z-index:2;background:var(--night)}button[aria-pressed=true]{background:var(--hot);border-color:var(--hot);color:#1d0900}
+.mode{display:flex}.mode button+button{border-left:0;border-radius:0 3px 3px 0}.mode button:first-child{border-radius:3px 0 0 3px}
 :focus-visible{outline:3px solid #7fa6ff;outline-offset:2px}
 #stage{padding:0 12px 14px}video{display:block;margin:auto;max-width:100%;max-height:68dvh;background:#000}
 main{flex:1;display:grid;place-items:center;padding:0 8px;overflow:hidden}
@@ -457,19 +521,20 @@ main{flex:1;display:grid;place-items:center;padding:0 8px;overflow:hidden}
 .leaf{position:absolute;top:0;left:50%;width:50%;height:100%;transform-origin:left;transform-style:preserve-3d;pointer-events:none}.one .leaf{left:0;width:100%}#book .leaf img{left:0;width:100%;backface-visibility:hidden}.leaf img+img{transform:rotateY(180deg)}
 footer{justify-content:center}#where{min-width:9.5em;text-align:center;font-variant-numeric:tabular-nums}
 @media(max-width:640px){header{flex-wrap:wrap;gap:8px}h1{flex-basis:100%;font-size:19px}select{flex:1;max-width:none;min-width:0}#book.one{--h:min(calc(100dvh - 176px),calc((100vw - 16px)*1.5))}}
-</style></head><body><header><h1></h1><select aria-label="Chapter"></select><div class="mode" role="group" aria-label="Read or watch this chapter"><button id="read" aria-pressed="true">Read</button><button id="watch" aria-pressed="false">Watch</button></div></header>
+</style></head><body><header><h1></h1><select aria-label="Chapter"></select><div class="mode" role="group" aria-label="How to read"><button id="paged" aria-pressed="true">Pages</button><button id="flow" aria-pressed="false">Scroll</button></div><button id="watch" aria-pressed="false">Watch</button></header>
 <section id="stage" hidden><video controls playsinline preload="metadata"></video></section>
-<main><div id="book"><img class="l" alt=""><img class="r" alt=""><div id="fold"></div></div></main>
+<main><div id="book"><img class="l" alt=""><img class="r" alt=""><div id="fold"></div></div></main><div id="long" hidden></div>
 <footer><button id="back" aria-label="Previous page">Back</button><span id="where" role="status"></span><button id="next" aria-label="Next page">Next</button></footer>
 <script>
 const B=%BOOK%,$=q=>document.querySelector(q),N=B.pages.length,book=$('#book'),v=$('video'),list=$('select'),still=matchMedia('(prefers-reduced-motion:reduce)'),narrow=matchMedia('(max-width:820px) and (orientation:portrait),(max-width:560px)');
-let at=0,leaf=null;$('h1').textContent=B.title;B.chapters.forEach((c,i)=>list.add(new Option(c.name,i)));
-const one=()=>narrow.matches,pair=p=>one()?[-1,p]:[p%2?p:p-1,p%2?p+1:p],chapter=()=>{const s=pair(at);return B.pages[s[1]<N?s[1]:s[0]].ch};
+let at=0,leaf=null,flow=false,here=0;const stage=$('#stage'),strip=$('#long');$('h1').textContent=B.title;B.chapters.forEach((c,i)=>list.add(new Option(c.name,i)));
+const one=()=>narrow.matches,pair=p=>one()?[-1,p]:[p%2?p:p-1,p%2?p+1:p],chapter=()=>{if(flow)return here;const s=pair(at);return B.pages[s[1]<N?s[1]:s[0]].ch};
 const put=(e,i)=>{const p=B.pages[i];if(p){e.src=p.src;e.alt=p.alt}else{e.removeAttribute('src');e.alt=''}};
 function film(play){const c=B.chapters[chapter()];if(v.dataset.src!==c.video){v.dataset.src=c.video;v.src=c.video;v.setAttribute('aria-label','Video of '+c.name)}if(play)v.play().catch(()=>{})}
 function show(){const[l,r]=pair(at),L=book.querySelector(':scope>.l'),R=book.querySelector(':scope>.r');L.hidden=one();put(L,l);put(R,r);book.className=(one()?'one':'')+(l<0||r>=N?' edge':'');
 const a=[l,r].filter(i=>i>=0&&i<N).map(i=>i+1);$('#where').textContent=(a[1]?`Pages ${a[0]} and ${a[1]}`:`Page ${a[0]}`)+` of ${N}`;$('#back').disabled=a[0]===1;$('#next').disabled=a.at(-1)===N;list.value=chapter();
-if(!$('#stage').hidden&&(v.paused||v.ended))film();for(const i of[r+1,r+2])if(B.pages[i])new Image().src=B.pages[i].src;try{history.replaceState(null,'','#'+(at+1))}catch{}}
+if(!stage.hidden&&(v.paused||v.ended))film();for(const i of[r+1,r+2])if(B.pages[i])new Image().src=B.pages[i].src;mark(flow?'s'+(here+1):at+1)}
+const mark=h=>{try{history.replaceState(null,'','#'+h)}catch{}};
 function go(to){to=Math.max(0,Math.min(N-1,to));if(leaf)leaf.finish();const old=pair(at),now=pair(to),fwd=to>at;at=to;if(old[1]===now[1])return show();
 if(still.matches||!book.animate)return show();
 const e=document.createElement('div'),f=new Image,b=new Image;e.className='leaf';e.setAttribute('aria-hidden','true');put(f,fwd?old[1]:now[1]);put(b,one()?-1:fwd?now[0]:old[0]);e.append(f,b);show();
@@ -477,12 +542,21 @@ const e=document.createElement('div'),f=new Image,b=new Image;e.className='leaf'
 if(!one())put(book.querySelector(fwd?':scope>.l':':scope>.r'),fwd?old[0]:old[1]);else if(!fwd)put(book.querySelector(':scope>.r'),old[1]);
 book.append(e);const t=[{transform:'rotateY(0)'},{transform:`rotateY(${one()?-100:-180}deg)`}];leaf=e.animate(fwd?t:t.reverse(),{duration:520,easing:'cubic-bezier(.45,.05,.3,1)'});leaf.onfinish=()=>{e.remove();leaf=null;show()}}
 const next=()=>go(one()?at+1:pair(at)[1]+1),back=()=>go(one()?at-1:pair(at)[0]-1);
-$('#next').onclick=next;$('#back').onclick=back;list.onchange=()=>{const c=B.chapters[list.value];go(c.page);if(!$('#stage').hidden){v.pause();film(1)}};
-const mode=w=>{$('#stage').hidden=!w;$('#watch').setAttribute('aria-pressed',w);$('#read').setAttribute('aria-pressed',!w);if(w){film(1);scrollTo({top:0})}else v.pause()};$('#watch').onclick=()=>mode(true);$('#read').onclick=()=>mode(false);
-addEventListener('keydown',e=>{if(e.target.closest('select,video')||e.ctrlKey||e.metaKey||e.altKey)return;const k={ArrowRight:next,PageDown:next,ArrowLeft:back,PageUp:back,Home:()=>go(0),End:()=>go(N-1)}[e.key];if(k){e.preventDefault();k()}});
+$('#next').onclick=next;$('#back').onclick=back;list.onchange=()=>{const i=+list.value;if(flow)return jump(i);go(B.chapters[i].page);if(!stage.hidden){v.pause();film(1)}};
+const watch=(on,i=chapter())=>{if(flow)strip.children[i].querySelector('h2').after(stage);else $('main').before(stage);stage.hidden=!on;if(on){if(flow)here=i;film(1);stage.scrollIntoView({block:'center'})}else v.pause();
+$('#watch').setAttribute('aria-pressed',on);[...strip.children].forEach((s,k)=>s.querySelector('button').setAttribute('aria-pressed',on&&flow&&k===i))};
+B.chapters.forEach((c,i)=>{const s=document.createElement('section'),h=document.createElement('h2'),t=document.createElement('span'),b=document.createElement('button');t.textContent=c.name;b.textContent='Watch';b.setAttribute('aria-label','Watch '+c.name);b.setAttribute('aria-pressed',false);b.onclick=()=>watch(b.getAttribute('aria-pressed')!=='true',i);h.append(t,b);s.append(h);
+for(const p of c.strip){const m=new Image(p.w,p.h);m.loading='lazy';m.alt=p.alt;m.src=p.src;s.append(m)}strip.append(s)});
+const jump=(i,part=0)=>{const s=strip.children[i];scrollTo({top:part?s.offsetTop+part*s.offsetHeight-innerHeight/2:s.offsetTop-$('header').offsetHeight});here=i;list.value=i;mark('s'+(i+1))};
+/* the same place in the story, in the other way of reading */
+function lay(f,first){if(f===flow)return;const i=chapter(),n=(B.chapters[i+1]?.page??N)-B.chapters[i].page,s=strip.children[i];let part=f?(at-B.chapters[i].page)/n:(scrollY+innerHeight/2-s.offsetTop)/s.offsetHeight;watch(false);if(leaf)leaf.finish();flow=f;here=i;document.body.classList.toggle('long',f);strip.hidden=!f;$('main').hidden=$('footer').hidden=f;$('#flow').setAttribute('aria-pressed',f);$('#paged').setAttribute('aria-pressed',!f);
+if(f)jump(i,first||part<=0?0:part);else{at=B.chapters[i].page+Math.max(0,Math.min(n-1,Math.floor(part*n)));scrollTo(0,0);show()}}
+$('#flow').onclick=()=>lay(true);$('#paged').onclick=()=>lay(false);$('#watch').onclick=()=>watch(stage.hidden);
+addEventListener('scroll',()=>{if(!flow)return;let i=0;[...strip.children].forEach((s,k)=>{if(s.getBoundingClientRect().top<innerHeight/2)i=k});if(i!==here){here=i;list.value=i;mark('s'+(i+1))}},{passive:true});
+addEventListener('keydown',e=>{if(flow||e.target.closest('select,video')||e.ctrlKey||e.metaKey||e.altKey)return;const k={ArrowRight:next,PageDown:next,ArrowLeft:back,PageUp:back,Home:()=>go(0),End:()=>go(N-1)}[e.key];if(k){e.preventDefault();k()}});
 let x0=null,y0,slid=0;book.addEventListener('touchstart',e=>{x0=e.touches.length===1?e.touches[0].clientX:null;y0=e.touches[0].clientY},{passive:true});
 book.addEventListener('touchend',e=>{if(x0===null)return;const t=e.changedTouches[0],d=t.clientX-x0;x0=null;if(Math.abs(d)>40&&Math.abs(d)>1.5*Math.abs(t.clientY-y0)){slid=Date.now();d<0?next():back()}});
 book.onclick=e=>{if(Date.now()-slid<500)return;const r=book.getBoundingClientRect();e.clientX>r.left+r.width/2?next():back()};
-narrow.addEventListener('change',()=>{if(leaf)leaf.finish();show()});at=Math.max(0,Math.min(N-1,(parseInt(location.hash.slice(1))||1)-1));show();
+narrow.addEventListener('change',()=>{if(leaf)leaf.finish();show()});const h=location.hash.slice(1),to=/^s\d+$/.test(h)?Math.min(B.chapters.length,+h.slice(1)||1)-1:-1;at=to>=0?B.chapters[to].page:Math.max(0,Math.min(N-1,(parseInt(h)||1)-1));show();if(to>=0||!h&&narrow.matches)lay(true,1);
 </script></body></html>
 """

@@ -165,12 +165,11 @@ def burst(a: float, b: float, size: float, r: random.Random) -> np.ndarray:
     return np.array(out)
 
 
-def tail(mid, a: float, b: float, face, others: list, size: float, loud: bool) -> tuple[np.ndarray, float]:
+def tail(mid, a: float, b: float, face, others: list, size: float, loud: bool, gap: float) -> tuple[np.ndarray, float]:
     """The middle line of a tail that leaves the bubble towards the mouth and stops before the face, and half its width at the root."""
     mid, aim = np.array(mid), np.array(mouth(face))
     way = (aim - mid) / max(1e-6, np.hypot(*(aim - mid)))
     root = mid + way / (abs(way[0] / a) ** 2.35 + abs(way[1] / b) ** 2.35) ** (1 / 2.35)
-    gap = size * .22
     boxes = [(x0 - gap, y0 - gap, x1 + gap, y1 + gap) for x0, y0, x1, y1 in [face, *others]]
     full = float(np.hypot(*(aim - root)))
     long, side = min(full, size * (2.2 if loud else 1.5) + .3 * full), np.array([-way[1], way[0]]) * (1 if way[0] > 0 else -1)
@@ -209,7 +208,7 @@ def bubble(text: str, w: int, h: int, picture: np.ndarray, faces: list, who: int
         size = max(6, round(min(w, h) * (.06 if w > h else .054) * (1.15 if loud else .92 if soft else 1) * shrink))
         f, lines, tw, th, lead = layout(text, size, note, (3.4 if note else 1.7) * (1 if w > h or note else .85), w * ((.6 if note else .4) if w > h else .68))
         a, b = (tw / 2 + size * .6, th / 2 + size * .5) if note else around(lines, f, lead, tw, th, size * (.55 if loud else .8 if soft else .66))
-        out = size * (1.25 if loud else .45 if delivery == "thought" else 0) + size * .1  # how far spikes, puffs and ink reach past the oval
+        out = size * (1.25 if loud else .75 if delivery == "thought" else 0) + size * .1  # how far spikes, puffs and ink reach past the oval
         bw, bh = 2 * (a + out), 2 * (b + out)
         x, y, free = place(quiet, bw, bh, faces, who, w, h, note, size * 1.3)
         if free and bw < w * .94 and bh < h * (.5 if faces else .8):
@@ -228,7 +227,7 @@ def bubble(text: str, w: int, h: int, picture: np.ndarray, faces: list, who: int
             dot(mid + p * .95, (a + b) * 3.1 / n * (r.uniform(.52, .64) if i % 2 else .6))
     if who >= 0:
         px = [[v * n for v, n in zip(q, (w, h, w, h))] for q in faces]
-        line, wide = tail(mid, a, b, px[who], px[:who] + px[who + 1:], size, loud)
+        line, wide = tail(mid, a, b, px[who], px[:who] + px[who + 1:], size, loud, size * (.65 if delivery == "thought" else .22))
         if delivery == "thought":
             step = np.r_[0, np.hypot(*np.diff(line, axis=0).T).cumsum()] if len(line) > 1 else [0]
             for at, rad in ((.95, .34), (1.75, .23), (2.35, .14)):
@@ -322,9 +321,10 @@ def pause(old, new) -> str:
     return "move" if new.place != old.place or new.mood != old.mood else "talk"
 
 
-def scroll(frames: list, panels: list, width: int = 900) -> Image.Image:
-    """The panels as one tall page for a phone. The empty space between them sets the speed of the story."""
-    items, y, old = [], 0, None
+def scroll(frames: list, panels: list, width: int = 900, before=None) -> Image.Image:
+    """The panels as one tall page for a phone. The empty space between them sets the speed of the story.
+    before is the panel that came last on the page above, if this one goes on from it."""
+    items, y, old = [], 0, before
     for i, (im, p) in enumerate(zip(frames, panels)):
         flat = im.width >= im.height
         why, full = pause(old, p), p.peak or p.framing in ("wide", "action", "extreme_close") or flat and bool(p.line)
@@ -335,8 +335,8 @@ def scroll(frames: list, panels: list, width: int = 900) -> Image.Image:
         y, old = y + gap + size[1], p
     y += round(width * GAPS["start"])
     if y > 60000 and width > 200:  # a JPEG cannot be taller than 65,535 pixels
-        return scroll(frames, panels, int(width * 60000 / y))
-    page, top, tone = Image.new("RGB", (width, y)), 0, None
+        return scroll(frames, panels, int(width * 60000 / y), before)
+    page, top, tone = Image.new("RGB", (width, y)), 0, before and PAGE["menace" if before.peak else before.mood]
     for i, (im, p, why, gap, x, at, size) in enumerate(items):
         new, end = PAGE["menace" if why == "hold" else p.mood], items[i + 1][5] - items[i + 1][3] if i + 1 < len(items) else y
         page.paste(new, (0, top, width, end))
