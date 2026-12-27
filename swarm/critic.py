@@ -22,7 +22,8 @@ def covered(box, face) -> float:
 
 
 def inspect(p: PanelBlueprint, art: dict, anim: dict, voice: dict, fps: int, absent: set[str]) -> dict:
-    bad, info = [], {}  # (what to redo, what is wrong)
+    bad: list = []
+    info: dict = {}  # (what to redo, what is wrong)
     try:
         v = probe(anim["video"])
         if v["frames"] != anim["frames"] or abs(v["fps"] - fps) > .01:

@@ -6,13 +6,13 @@ FOLDER holds painted panels (*.png), and may hold faces.json: {"name": [[x0,y0,x
 Every shot is drawn, voiced and encoded for real. The pictures repeat, with another camera, line and seed each time.
 """
 from __future__ import annotations
-import argparse, hashlib, json, os, signal, subprocess, sys, threading, time
+import argparse, json, os, signal, subprocess, sys, threading, time
 from concurrent.futures import ProcessPoolExecutor
 from itertools import count
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import cv2, numpy as np, psutil, soundfile as sf
-from swarm.chapter_stitcher import build_segment, probe, stitch
+from swarm.chapter_stitcher import build_segment, stitch
 from swarm.parallax_animator import TICKS, animate
 from swarm.schemas import PanelBlueprint, SegmentManifest
 from swarm.voice_engine import Registry, save, speak
@@ -188,7 +188,7 @@ def main() -> None:
     d = subprocess.run(["ffmpeg", "-v", "error", "-stats", "-i", str(film), "-f", "null", "-"], capture_output=True, text=True)
     lines = [x.strip() for x in d.stderr.replace("\r", "\n").splitlines() if x.strip()]
     decoded, faults = int(next(x for x in reversed(lines) if x.startswith("frame="))[6:].split()[0]), [x for x in lines if not x.startswith("frame=")]
-    out = {"minutes": round(r["seconds"] / 60, 2), "parts": len(ms), "shots": len(ms) * PANELS, "size": "%dx%d" % a.size, "fps": fps, "gigabytes": round(film.stat().st_size / 2 ** 30, 2),
+    out = {"minutes": round(r["seconds"] / 60, 2), "parts": len(ms), "shots": len(ms) * PANELS, "size": "{}x{}".format(*a.size), "fps": fps, "gigabytes": round(film.stat().st_size / 2 ** 30, 2),
            "frames": {"expected": frames, "in file": r["frames"], "decoded": decoded}, "decode_errors": faults[:5], "picture_copied_bit_for_bit": same, "latest_frame_ms": round(late, 3),
            "sound_late_ms": sound, "stream_length_difference_ms": r["drift_ms"], "chapter_marks": len(ch), "chapter_mark_error_ms": round(marks, 3), "longest_gop": max(np.diff([*keys, len(pts)]).tolist()),
            "resumed_after_kill": {"build": f"{len(before) and len({f.parent for f in before})} finished parts kept", "join": "no half film left"},

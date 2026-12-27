@@ -1,5 +1,6 @@
 """Panels -> one clip -> any number of clips joined without re-encoding the picture."""
 from __future__ import annotations
+from collections.abc import Sequence
 import json, os, re, subprocess, time
 from fractions import Fraction
 from pathlib import Path
@@ -29,7 +30,7 @@ def probe(path) -> dict:
 
 
 def _list(files, path: Path) -> Path:
-    path.write_text("".join("file '%s'\n" % str(Path(f).resolve()).replace("'", r"'\''") for f in files), encoding="utf8")
+    path.write_text("".join("file '{}'\n".format(str(Path(f).resolve()).replace("'", r"'\''")) for f in files), encoding="utf8")
     return path
 
 
@@ -39,7 +40,7 @@ def _swap(tmp: Path, out: Path):
             return os.replace(tmp, out)
         except PermissionError:
             if i == 39:
-                raise RuntimeError(f"close the program that is using {out.name}, then run `bear resume`")
+                raise RuntimeError(f"close the program that is using {out.name}, then run `bear resume`") from None
             time.sleep(.5)
 
 
@@ -113,7 +114,7 @@ def _same_clock(video: str) -> None:
         _swap(f.with_suffix(".tmp.mp4"), f)
 
 
-def stitch(ms: list[SegmentManifest], out: Path, title: str, every: int = 1, units: list[dict] = ()) -> dict:
+def stitch(ms: list[SegmentManifest], out: Path, title: str, every: int = 1, units: Sequence[dict] = ()) -> dict:
     """The picture is copied bit for bit. Sound comes from the lossless masters and is encoded once, so it cannot drift.
     One chapter mark for every part, or for every group of up to 6 parts. A new unit (its "first" part) always gets its own mark."""
     every = min(6, max(1, every))

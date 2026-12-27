@@ -282,7 +282,7 @@ class Plain:
 
     def _warp(self, im, f, k, breath=0.):
         """Three points are enough to describe the whole move."""
-        s, H, W = self.s, *im.shape[:2]
+        s, (H, W) = self.s, im.shape[:2]
         scr = np.float32([[0, 0], [self.w, 0], [0, self.h]])
         q = source((scr / (self.w, self.h) - .5) * (1, self.h / self.w), f, k, s["crop"])
         q[:, 1] = s["half"][1] + (q[:, 1] - s["half"][1]) / (1 + breath)
