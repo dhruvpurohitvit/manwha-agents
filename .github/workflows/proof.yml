@@ -1,0 +1,54 @@
+name: proof
+on: {push: {branches: [proof]}}
+permissions: {contents: write}
+env: {PYTHONPATH: .}
+jobs:
+  write:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - {uses: actions/checkout@v4}
+      - {uses: astral-sh/setup-uv@v5}
+      - run: uv sync -q --locked --python 3.12 && uv run python -m swarm setup && uv run python lab/split.py write
+      - {uses: actions/upload-artifact@v4, with: {name: story, path: projects}}
+  cards:
+    needs: write
+    strategy: {matrix: {i: [0, 1, 2]}}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - {uses: actions/checkout@v4}
+      - {uses: astral-sh/setup-uv@v5}
+      - {uses: actions/download-artifact@v4, with: {name: story, path: projects}}
+      - run: uv sync -q --locked --python 3.12 && uv run python -m swarm setup && uv run python lab/split.py card ${{ matrix.i }}
+      - {uses: actions/upload-artifact@v4, with: {name: "card-${{ matrix.i }}", path: projects/proof/cast, if-no-files-found: ignore}}
+  panels:
+    needs: cards
+    strategy: {fail-fast: false, matrix: {i: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]}}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - {uses: actions/checkout@v4}
+      - {uses: astral-sh/setup-uv@v5}
+      - {uses: actions/download-artifact@v4, with: {name: story, path: projects}}
+      - {uses: actions/download-artifact@v4, with: {pattern: "card-*", path: projects/proof/cast, merge-multiple: true}}
+      - run: uv sync -q --locked --python 3.12 && uv run python -m swarm setup && uv run python lab/split.py panel ${{ matrix.i }}
+      - {uses: actions/upload-artifact@v4, with: {name: "art-${{ matrix.i }}", path: art}}
+  finish:
+    needs: panels
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - {uses: actions/checkout@v4}
+      - {uses: astral-sh/setup-uv@v5}
+      - {uses: actions/download-artifact@v4, with: {name: story, path: projects}}
+      - {uses: actions/download-artifact@v4, with: {pattern: "card-*", path: projects/proof/cast, merge-multiple: true}}
+      - {uses: actions/download-artifact@v4, with: {pattern: "art-*", path: art, merge-multiple: true}}
+      - run: sudo apt-get update -q && sudo apt-get install -yq ffmpeg && uv sync -q --locked --python 3.12 && uv run python -m swarm setup
+      - run: uv run python lab/split.py finish 2>&1 | tee finish.log; exit ${PIPESTATUS[0]}
+      - run: uv run python -m swarm book --project projects/proof
+      - if: always()
+        run: |
+          mkdir res && cp -r finish.log art res/; rm -rf projects/proof/work; cp -r projects/proof res/project
+          git config user.name "Dhruv Purohit"; git config user.email "197873531+dhruvpurohitvit@users.noreply.github.com"
+          git checkout --orphan proof-out; git reset -q; git add -f res; git commit -qm "Proof results"; git push -qf origin proof-out
