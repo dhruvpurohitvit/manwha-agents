@@ -1,7 +1,7 @@
 """The painter: every person, pose and place is drawn in 2D from the story's own words. No 3D, no body templates."""
 from __future__ import annotations
 from collections.abc import Sequence
-import atexit, base64, os, socket, subprocess, threading, time
+import atexit, base64, os, re, socket, subprocess, threading, time
 from pathlib import Path
 import cv2, httpx, numpy as np, yaml
 from . import MODELS, ROOT, read_image, write_image
@@ -193,7 +193,7 @@ class Artist:
     def words(self, p: PanelBlueprint, sheets: dict[str, CharacterSheet], world: str) -> str:
         st, cast, behind = style(), self.facing(p, sheets), self.behind(p, sheets)
         n = ["Nobody is visible.", "There is exactly one person." if not behind else "Exactly one face is visible.", "There are exactly two people."][len(cast)]
-        people = " ".join(f"{'The person' if len(cast) == 1 else ['The first person', 'The second person'][i]}{' facing us' if behind else ''} is {sheets[c.id].name}, the one from {'the reference image' if len(cast) == 1 else 'image ' + str(i + 1)}: {who(sheets[c.id])}; expression: {st['feel'].get(c.emotion, c.emotion)}. Same face, hair and clothes as in the reference, in a new pose." for i, c in enumerate(cast))
+        people = " ".join(f"{'The person' if len(cast) == 1 else ['The first person', 'The second person'][i]}{' facing us' if behind else ''} is {sheets[c.id].name}, the one from {'the reference image' if len(cast) == 1 else 'image ' + str(i + 1)}: {who(sheets[c.id], p.framing == 'extreme_close')}; expression: {st['feel'].get(c.emotion, c.emotion)}. Same face, hair and clothes as in the reference, in a new pose." for i, c in enumerate(cast))
         shot = SHOT["medium" if p.framing == "over_shoulder" and not behind else p.framing].replace("{behind}", behind and f"{sheets[behind].name}, {sheets[behind].look}")
         return (f"One full-frame panel of a Korean action manhwa. {shot}. {ANGLE[p.angle]} {n} {people} What happens: {p.action or 'a tense silence'}. "
                 f"Place: {p.place}, in {world}. Lighting: {st['light'].get(p.mood, p.mood)}. {st['face'] + ' ' if cast and p.framing not in ('wide', 'action') else ''}{st['look']} {st['avoid']}")
@@ -230,7 +230,7 @@ class Artist:
             ch = cw * H / W
             x, y = int(np.clip((b[0] + b[2]) / 2 * W - cw / 2, 0, W - cw)), int(np.clip((b[1] + .42 * (b[3] - b[1])) * H - ch / 2, 0, H - ch))
             crop = cv2.resize(im[y:y + int(ch), x:x + int(cw)], (W, H), interpolation=cv2.INTER_CUBIC)
-            im = relight(PAINTER.paint(f"Redraw this same extreme close-up of the eyes with very fine ink lines and detailed irises. The person: {sheets[cast[0]].look}, {sheets[cast[0]].face}. Same person, same expression, same light, same framing. {style()['face']} {style()['avoid']}", W, H, p.seed, [crop]), crop)
+            im = relight(PAINTER.paint(f"Redraw this same extreme close-up of the eyes with very fine ink lines and detailed irises. {irises(sheets[cast[0]])} Same person, same expression, same light, same framing. {style()['face']} {style()['avoid']}", W, H, p.seed, [crop]), crop)
             boxes = [None] * len(boxes)
         g, art = style().get("grade"), {"backend": self.name, "faces": boxes, "likeness": like, "picture": str(out / "panel.png")}
         save = lambda name, x: write_image(out / f"{name}.png", grade(x, g, p.seed) if g else x)
@@ -266,5 +266,14 @@ class Artist:
         PAINTER.stop()
 
 
-def who(c: CharacterSheet) -> str:
+def irises(c: CharacterSheet) -> str:
+    """Said on its own, because the painter turns eyes brown when the colour is only one word in a list."""
+    m = re.search(r"([\w-]+) eyes|eyes (?:are )?([\w-]+)", c.face)
+    colour = next((x for x in (m.groups() if m else ()) if x and re.search("blue|green|grey|gray|brown|amber|hazel|black|dark|gold|violet|red|silver", x)), "")
+    return f"Both irises are {colour}, exactly the same colour in the left and the right eye." if colour else ""
+
+
+def who(c: CharacterSheet, eyes_only: bool = False) -> str:
+    if eyes_only:  # clothes and tools cannot be seen, and end up drawn on the face
+        return f"{c.look}, {c.face}. {irises(c)}"
     return ", ".join(x for x in (c.look, c.body, c.face, c.outfit and "wearing " + c.outfit) if x)

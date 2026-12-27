@@ -73,3 +73,12 @@ def test_over_the_shoulder_shows_one_reference_and_one_face(tmp_path, monkeypatc
     r = a.draw(P(framing="over_shoulder", cast=two), 640, 360, tmp_path / "p", {"ann": ANN, "bo": bo})
     assert asked[1][4] == 1 and "back of the head of Bo, a bald man" in asked[1][0] and "Exactly one face" in asked[1][0]
     assert r["faces"] == [None, FACE[0][0]] and not (tmp_path / "cast/bo.png").exists()
+
+
+def test_the_eye_colour_is_said_on_its_own():
+    from types import SimpleNamespace as N
+
+    from swarm.visual import irises, who
+    c = N(look="a man", body="", face="Square face, green eyes, a scar", outfit="black shirt, a tuning tool")
+    assert irises(c).startswith("Both irises are green,") and "tool" not in who(c, True) and "tool" in who(c)
+    assert irises(N(face="Round face, eyes dark")).startswith("Both irises are dark,") and irises(N(face="narrow eyes")) == ""
