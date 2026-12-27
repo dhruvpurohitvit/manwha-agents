@@ -10,7 +10,7 @@ DIM = 384
 BODIES = {"he": ["HairSample_Male", "Sakurada_Fumiriya"], "she": ["Darkness_Shibu", "Sendagaya_Shino", "Sendagaya_Shibu"]}
 HAIR = {"black": "#23222e", "brown": "#6b4430", "blond": "#d8b878", "red": "#a8382c", "silver": "#c3cad8", "blue": "#3f5fa8", "white": "#e9e6ee", "grey": "#8d8f99", "pink": "#d68aa6"}
 TOP = {"black": "#2b2c38", "grey": "#6a7080", "navy": "#33456f", "red": "#a33a3a", "green": "#3f6f55", "white": "#e8e8ec", "purple": "#5c4686", "orange": "#c9722f"}
-VOICES = {("he", "protagonist"): "neutral_protagonist", ("he", "antagonist"): "gravelly_antagonist", ("he", "ally"): "energetic_sidekick", ("she", "protagonist"): "soft_female", ("she", "antagonist"): "soft_female", ("she", "ally"): "bright_female"}
+VOICES = {("he", "protagonist"): "deep_lead", ("he", "antagonist"): "gravelly_antagonist", ("he", "ally"): "energetic_sidekick", ("she", "protagonist"): "soft_female", ("she", "antagonist"): "older_woman", ("she", "ally"): "bright_female"}
 AGE = ["child", "teenage", "young", "middle-aged", "old"]
 MARK = ["none", "a scar through one eyebrow", "round glasses", "freckles", "short beard", "an eye patch", "tired sunken eyes", "a small mole under one eye", "heavy eyebrows", "a crooked nose"]
 SPARE = {"he": ["Doyun", "Rowan", "Taeho", "Silas"], "she": ["Mira", "Sora", "Elin", "Yuna"]}
@@ -126,7 +126,7 @@ class Lore:
     def sheet(c: dict, cast: list[CharacterSheet]) -> CharacterSheet:
         """The model's form becomes a character who shares no id, face mark, and if possible no body or voice, with the others."""
         ids, free = {x.id for x in cast}, lambda pool, used: next((x for x in pool if x not in used), pool[len(cast) % len(pool)])
-        name = c["name"].strip()
+        name = c["name"].strip(" ,.;")
         cid = re.sub(r"[^a-z]", "", re.sub(r"^(mr|mrs|ms|dr|miss|sir|lady|lord|captain|professor)\b\.? *", "", name.lower()).split(" ")[0])[:20]
         if cid in ids:  # a repeated name would confuse the story
             name = next(n for n in SPARE[c["gender"]] if n.lower() not in ids)
@@ -142,9 +142,9 @@ class Lore:
         age = {"child": "child", "teenage": "teen"}.get(c["age"], "adult")
         model = free(BODIES[c["gender"]][::1 if age == "adult" else -1], {x.model for x in cast})  # the last bodies wear a school uniform
         twins = sum(x.model == model for x in cast)
-        first = VOICES[c["gender"], c["role"]]
+        first = "older_man" if c["gender"] == "he" and c["age"] == "old" else VOICES[c["gender"], c["role"]]
         return CharacterSheet(id=cid, name=name, gender=c["gender"], role=c["role"], traits=[whole(c["job"], 45), c["trait"]], want=whole(c["wants"], 70), talks=c["talks"],
-                              voice=free([first] + [v for (g, _), v in VOICES.items() if g == c["gender"] and v != first], {x.voice for x in cast}),
+                              voice=free([first] + [v for (g, _), v in VOICES.items() if g == c["gender"] and v != first] + ["neutral_protagonist"] * (c["gender"] == "he"), {x.voice for x in cast}),
                               model=model,
                               outfit=wears if worn else f"{wears}, {c['top']}", look=describe(c), tint={"hair": HAIR[c["hair"]], "top": TOP[worn or c["top"]]} | {"age": age} | ({"height": str(round(1 - .06 * twins, 2))} if twins else {}))
 

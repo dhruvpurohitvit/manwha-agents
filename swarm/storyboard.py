@@ -45,8 +45,29 @@ def echoes(out, prompt: str) -> bool:
     return any(runs(t) & rules for t in texts(out))
 
 
-def beats_schema(n: int) -> dict:
-    return _obj(beats={"type": "array", "items": _obj(event=_text(40, 170), place=_text(4, 50), stage=_enum(Location), mood={"enum": ["night", "dusk", "day"]}), "minItems": n, "maxItems": n}, summary=_text(40, 300))
+# What each part of a clip must do to the viewer. Order and endings are chosen by code, so no two clips are built alike.
+PARTS = {
+    "hook": "the trouble of THIS CLIP is already under way in the first second. Who does what to whom?",  # start inside the tension
+    "gap": "somebody notices one thing that does not fit. What is it, and what do they still not know?",  # information gap, Loewenstein 1994
+    "stakes": "what will a named person lose if this goes wrong, and how do we see it?",
+    "obstacle": "who or what blocks the way now, and with what?",
+    "reversal": "what everybody believed is wrong:",  # prediction error: the peak of the clip
+    "payoff": "somebody gets one small thing they wanted. What?",  # with an older open question, that question is answered here
+    "cliff": "a new trouble starts and stays unfinished:"}  # raises the wish for the next part, Schibler 2023
+ORDERS = ["hook gap stakes obstacle reversal payoff cliff", "hook stakes gap reversal obstacle payoff cliff", "hook payoff gap stakes obstacle reversal cliff"]
+TURNS = ["somebody arrives who should not be here", "something hidden is found", "somebody must give up one of two things they want", "a trusted person works against the hero", "something dangerous begins and time runs out", "somebody admits what they did"]
+
+
+def structure(n: int, segment: int, owes: bool) -> list[str]:
+    """The parts of a clip of n panels: a few for a short clip, all for a long one. A later clip always pays an older question."""
+    size = 2 if n < 6 else min(7, max(3, n // 3))
+    first = ["hook", "cliff", "reversal"] + (["payoff", "gap"] if owes else ["gap", "payoff"]) + ["obstacle", "stakes"]
+    return [p for p in ORDERS[segment % len(ORDERS)].split() if p in first[:size]]
+
+
+def beats_schema(parts: list[str], owes: bool = False) -> dict:
+    beat = _obj(event=_text(40, 170), place=_text(4, 50), stage=_enum(Location), mood={"enum": ["night", "dusk", "day"]})
+    return _obj(**({"answer": _text(15, 110)} if owes else {}), beats=_obj(**{p: beat for p in parts}), question=_text(15, 90), summary=_text(40, 300))
 
 
 LINE = 84
@@ -83,10 +104,14 @@ def tell(brief: dict) -> str:
     return "\n".join(rows)
 
 
+PLAIN = set("the an then two three four five one when after before while in on at his her he she they it we you my our their there this that these every some no and but as if once late early now today tomorrow somebody someone".split())
+
+
 def people(w: Writer, text: str) -> list[dict]:
     """Who the user wrote about. The form has one line for each capitalised name, so the model cannot forget one, and a line for people without a name."""
     text = text[:600]
     names = list(dict.fromkeys(re.findall(r"\b[A-Z][^\W\d_]+(?: [A-Z][^\W\d_]+)*", text)))[:12]
+    names = [n for n in names if n.lower() not in PLAIN]
     who = dict(who=_text(3, 60), gender={"enum": ["he", "she"]})
     got = w.ask(f"TEXT: {text}\n\nnames: what each word is in TEXT. A robot or an animal with a name is a character. who: what TEXT says about them, with age if known. gender: read words like her, his, sister, husband. "
                 "others: every other character in TEXT who is not in names, the main one first. name: only if TEXT gives one, else empty. Add nobody.",
@@ -132,7 +157,7 @@ def newcomer(w: Writer, brief: dict, request: str, who: dict) -> dict:
 def extract(w: Writer, lore, segment: int, panels: list[PanelBlueprint], hand: StoryStateHandoff, beats: list[str], request: str = "") -> dict:
     """What is different after this clip, as a short form. Code checks it in Lore.learn."""
     from .lore import Lore, words
-    ids, open_ = sorted(set(lore.characters()) - lore.absent(segment)), lore.open_threads()
+    ids = sorted(set(lore.characters()) - lore.absent(segment))
     if w.kind == "template":
         return {"facts": [], "answered": [], "question": ""}
     fact = lambda p, lo: _obj(subject={"enum": ids}, predicate={"enum": [p]}, value=_text(lo, 60))
@@ -140,12 +165,11 @@ def extract(w: Writer, lore, segment: int, panels: list[PanelBlueprint], hand: S
     facts = [f for f in lore.facts(segment + 1) if f.subject in ids]
     owned = [f for f in facts if f.predicate == "has"][:4]
     story = f"{request}\n{' '.join(beats)}\n{hand.summary}"
-    out = w.ask(f"WHAT HAPPENED:\n{story}\n{talk}\n\nALREADY KNOWN: {'; '.join(f'{f.subject} {f.predicate} {f.object}' for f in facts) or 'nothing'}\nOPEN QUESTIONS:\n" + "\n".join(f"{i + 1}. {q}" for i, q in enumerate(open_)) +
+    out = w.ask(f"WHAT HAPPENED:\n{story}\n{talk}\n\nALREADY KNOWN: {'; '.join(f'{f.subject} {f.predicate} {f.object}' for f in facts) or 'nothing'}" +
                 "\n\nReport the state after this. status: is each person now alive, dead or missing? items: does the owner still have it? new: one to three things that are now true and will matter later. "
-                "has: an object they hold. knows: the secret, as a sentence. injury: a wound, or: Healed. relationship: with whom and how. location: where they now stay. answered: numbers of questions this clip clearly answered. question: one new mystery, or empty.",
+                "has: an object they hold. knows: the secret, as a sentence. injury: a wound, or: Healed. relationship: with whom and how. location: where they now stay.",
                 _obj(status=_obj(**{i: {"enum": ["alive", "dead", "missing"]} for i in ids}), items=_obj(**{f"{f.subject}: {f.object}"[:60]: {"enum": ["still has", "no longer"]} for f in owned}),
-                     new={"type": "array", "items": {"any": [fact("has", 4), fact("knows", 14), fact("injury", 4), fact("relationship", 8), fact("location", 4)]}, "minItems": 1, "maxItems": 3},
-                     answered={"type": "array", "items": {"enum": list(range(1, len(open_) + 1)) or [0]}, "minItems": 0, "maxItems": 2}, question={"type": "string", "maxLength": 90}), segment, 460, .2)
+                     new={"type": "array", "items": {"any": [fact("has", 4), fact("knows", 14), fact("injury", 4), fact("relationship", 8), fact("location", 4)]}, "minItems": 1, "maxItems": 3}), segment, 460, .2)
     cast, found, left = lore.characters(), [], len(ids)
     for i in ids:
         n = cast[i].name.split()[0]
@@ -162,7 +186,7 @@ def extract(w: Writer, lore, segment: int, panels: list[PanelBlueprint], hand: S
             found.append(dict(subject=f.subject, predicate="lost", value=f.object + (Lore.FOR_GOOD if for_good else "")))
     wound = r"\b(wound\w*|cuts?|blood\w*|bleed\w*|br[eo]ak\w*|broken?|bruis\w*|stab\w*|shot|burn\w*|hurts?|injur\w*|fractur\w*|heal\w*|recover\w*)\b"
     out["new"] = [f for f in out["new"] if not (f["predicate"] == "injury" and not re.search(wound, story, re.I) or f["predicate"] == "has" and (re.search(r"\b(secret|truth|idea|plan)\b", f["value"], re.I) or not words(f["value"]) & words(story)))]
-    return {"facts": found + out["new"], "answered": [open_[i - 1] for i in out["answered"] if 0 < i <= len(open_)], "question": out["question"]}
+    return {"facts": found + out["new"], "answered": [hand.answered] if hand.answered else [], "question": hand.question}
 
 
 def shown(name: str, state: str, story: str) -> bool:
@@ -320,7 +344,7 @@ def finish_panel(raw: dict, i: int, seed: int, allowed: set[str], prev: PanelBlu
     cam = "impact_shake" if framing == "clash" else r.choice({"close": ["dolly_in", "dolly_in", "dutch_tilt"], "medium": ["dolly_in", "pan_left", "pan_right", "whip_pan"], "wide": ["dolly_out", "dolly_in", "pan_left", "pan_right"]}[framing])
     sfx = "impact" if framing == "clash" else "whoosh" if cam == "whip_pan" else raw["sfx"]
     return PanelBlueprint(index=i, seconds=round(max(1.3 if framing != "wide" else 1.9, .55 + .34 * len(line.split())), 2), framing=framing, angle=raw["angle"], camera=cam,
-                          place=raw.get("place", ""), location=raw["location"], mood=raw["mood"], cast=cast, speaker=sp, line=line, sfx=sfx, seed=seed * 1000 + i)
+                          peak=raw.get("peak", False), place=raw.get("place", ""), location=raw["location"], mood=raw["mood"], cast=cast, speaker=sp, line=line, sfx=sfx, seed=seed * 1000 + i)
 
 
 ARC = [  # used when no language model is installed; also the smoke test
@@ -348,33 +372,51 @@ def template(brief: dict, n: int, seed: int) -> tuple[list[dict], dict]:
 
 
 def write_segment(w: Writer, brief: dict, n: int, seed: int) -> tuple[list[PanelBlueprint], StoryStateHandoff, dict]:
+    from .lore import words
     allowed = {c.split(":")[0] for c in brief["cast"]}
     ids = sorted(allowed)
     if not ids:
         raise ValueError("everyone in this story is dead or missing: write that someone returns")
     if w.kind == "template":
-        raw, head = template(brief, n, seed)
+        raw, head, owed = *template(brief, n, seed), ""
     else:
         state, last = tell(brief), (brief.get("previous") or {}).get("last_line", "")
-        plan = [SHOTS[(seed + b) % len(SHOTS)][:min(6, n - b * 6)] for b in range((n + 5) // 6)]
         fight = brief["series"]["genre"] in CLASH or bool(re.search(r"\b(fight|punch|battle|duel|attack|kick|hits?\b)", brief["request"], re.I))
-        if not fight:
-            plan = [[("medium", 0, 2) if x[0] == "clash" else x for x in b] for b in plan]
-        ask = (f"{state}\n\nTHIS CLIP: {brief['request']}\n\nWrite {len(plan)} beat(s) that make THIS CLIP happen now, on screen, right after what just happened. A beat is one sentence with one event: who does what to whom, using which object, and what that changes. place: exactly where it happens, in the WORLD; the story moves to another place for each beat unless THIS CLIP stays in one. stage: the closest film set: street for any open or public place, classroom for any large room, bedroom for any small room, corridor, alley, forest for nature, rooftop. " + ("" if fight else "Nobody hits anyone: the tension is in secrets, embarrassment and choices. ") + "Then a two-sentence summary for the next writer: plain facts, names, objects.")
-        for retry in range(2):
-            head = w.ask(ask, beats_schema(len(plan)), seed + 50 * retry, 260 * len(plan) + 200)
-            for at in head["beats"]:
+        k, owed = brief["segment"], brief["threads"][0] if brief.get("previous") and brief["threads"] else ""
+        parts = structure(n, k, bool(owed))
+        owed = owed if "payoff" in parts else ""
+        turn = k + len(brief["series"]["title"])
+        want = {**PARTS, "reversal": f"{PARTS['reversal']} {TURNS[(turn + 2) % 6]}.", "cliff": f"{PARTS['cliff']} {TURNS[turn % 6]}."} | ({"payoff": "somebody learns the answer to OLD QUESTION. How?"} if owed else {})
+        shots = [x if fight or x[0] != "clash" else ("medium", 0, 2) for b in range(n // 6 + 1) for x in SHOTS[(seed + b) % len(SHOTS)]]
+        plan, at = [], 0
+        for i, part in enumerate(parts):
+            m = n // len(parts) + (i < n % len(parts))
+            plan.append(shots[at:at + m])
+            at += m
+            if part in ("reversal", "cliff") or not any(x[1] for x in plan[-1]):
+                plan[-1][-1] = ("medium", 1, 2) if part == "reversal" else ("close", 1, 1)
+        ask = (f"{state}\n\nTHIS CLIP: {brief['request']}" + (f"\nOLD QUESTION: {owed}" if owed else "") + "\n\nPlan THIS CLIP, right after what just happened. " + ("answer: the true answer to OLD QUESTION, as a plain fact. " if owed else "") +
+               "Each beat is one new event in one sentence: who does what to whom, using which object. Each beat is caused by the one before.\n" + "\n".join(f"{x}: {want[x]}" for x in parts) +
+               "\nplace: exactly where it happens, in the WORLD; use two or three places in all, unless THIS CLIP stays in one. stage: the closest film set. " + ("" if fight else "Nobody hits anyone: the tension is in secrets, embarrassment and choices. ") +
+               "question: what the viewer must know next, about one named person or object. summary: two sentences for the next writer: plain facts, names, objects.")
+        for retry in range(2):  # one repair pass
+            head = w.ask(ask, beats_schema(parts, bool(owed)), seed + 50 * retry, 130 * len(parts) + 260)
+            beats = [head["beats"][x] for x in parts]
+            for at in beats:
                 at["stage"] = stage(at["place"], at["stage"])
-            if len(plan) == 1 or len({at["stage"] for at in head["beats"]}) > 1 or stage(brief["request"], "") == head["beats"][0]["stage"]:
+            told = [words(at["event"]) for at in beats]
+            fresh = all(len(a & b) < .6 * min(len(a), len(b)) for i, a in enumerate(told) for b in told[:i])
+            if fresh and (len({at["stage"] for at in beats}) > 1 or stage(brief["request"], "") == beats[0]["stage"]):
                 break  # one set for a whole clip only if the user's sentence names it
+        how = {"hook": "Start in the middle of it, without greetings.", "reversal": "The last panel is the shock.", "payoff": "Somebody says the answer aloud." if owed else "", "cliff": "Stop at the worst moment: nobody solves or explains it."}
         red = max(1, n // 6)  # red light is for the few hardest panels
         raw = []
-        for b, (at, shots) in enumerate(zip(head["beats"], plan)):
+        for b, (part, at, shots) in enumerate(zip(parts, beats, plan)):
             beat = at["event"]
             old = [p["line"] for p in raw if p["line"]]
             ask = "\n".join(f"{i + 1}. {f}, " + ("speaks" if t else "silent") for i, (f, t, _) in enumerate(shots))
-            ask = (f"{state}\n\nTHIS CLIP: {brief['request']}\nNOW, at {at['place']}: {beat}\n" + ("Said so far: " + " ".join(f'{p["speaker"]} "{p["line"]}"' for p in [p for p in raw if p["line"]][-4:]) + "\n" if old else f'Last words of the previous clip: "{last}"\n' if last else "") +
-                   f"\nFill in {len(shots)} panels that play out NOW from start to end. Someone different speaks each time. aim is what this speaker wants to get from the other one with the line, given what NOW says. Every line is about THIS CLIP.\n{ask}")
+            ask = (f"{state}\n\nTHIS CLIP: {brief['request']}\nNOW, at {at['place']}: {beat}" + (f" {head['answer']}" if owed and part == "payoff" else "") + "\n" + ("Said so far: " + " ".join(f'{p["speaker"]} "{p["line"]}"' for p in [p for p in raw if p["line"]][-4:]) + "\n" if old else f'Last words of the previous clip: "{last}"\n' if last else "") +
+                   f"\nFill in {len(shots)} panels that play out NOW from start to end. Someone different speaks each time. aim is what this speaker wants to get from the other one with the line, given what NOW says. Every line is about THIS CLIP. {how.get(part, "")}\n{ask}")
             stale = {_norm(x) for x in old} | {_norm(m.split(": ")[-1]) for m in brief["memories"]} | {_norm(last)}
             for retry in range(2):
                 got = w.ask(ask, shot_schema(shots, ids), seed + b + 50 * retry, 100 * len(shots) + 60)["panels"]
@@ -389,7 +431,7 @@ def write_segment(w: Writer, brief: dict, n: int, seed: int) -> tuple[list[Panel
                 cast = [{"id": g["actor"], "pose": "stance" if f == "clash" else g["pose"], "emotion": g["feels"]}] + ([{"id": other, "pose": "guard" if f == "clash" else "stand", "emotion": last}] if people == 2 and other else [])
                 hard = red > 0 and (f == "clash" or fight and f == "close" and g["feels"] in ("angry", "afraid", "shocked"))
                 red -= hard
-                raw.append(dict(framing=f, angle="low" if f == "wide" or g["feels"] in ("angry", "smug") else "high" if g["feels"] in ("afraid", "sad") else "eye", place=at["place"].strip(" .,"), location=at["stage"], mood="menace" if hard else at["mood"], cast=cast,
+                raw.append(dict(peak=part == "reversal" and len(raw) + 1 == sum(map(len, plan[:b + 1])), framing=f, angle="low" if f == "wide" or g["feels"] in ("angry", "smug") else "high" if g["feels"] in ("afraid", "sad") else "eye", place=at["place"].strip(" .,"), location=at["stage"], mood="menace" if hard else at["mood"], cast=cast,
                                 speaker=g["actor"] if talk else "none", line=g.get("line", ""), sfx="heartbeat" if f == "close" and g["feels"] in ("afraid", "shocked") else "wind" if f == "wide" else "none"))
     panels: list[PanelBlueprint] = []
     used: set[str] = set()
@@ -399,5 +441,5 @@ def write_segment(w: Writer, brief: dict, n: int, seed: int) -> tuple[list[Panel
         used.add(_norm(r["line"]))
         panels.append(finish_panel(r, i, seed, allowed, panels[-1] if panels else None))
     lines = [p.line for p in panels if p.line]
-    h = StoryStateHandoff(segment=brief["segment"], summary=head["summary"], place=panels[-1].place, location=panels[-1].location, mood=panels[-1].mood, present=sorted({c.id for p in panels[-6:] for c in p.cast}), last_line=lines[-1] if lines else "", open_threads=brief["threads"])
-    return panels, h, {"writer": w.kind, "beats": [b["event"] for b in head.get("beats", [])], **w.usage}
+    h = StoryStateHandoff(segment=brief["segment"], summary=head["summary"], place=panels[-1].place, location=panels[-1].location, mood=panels[-1].mood, present=sorted({c.id for p in panels[-6:] for c in p.cast}), last_line=lines[-1] if lines else "", open_threads=brief["threads"], answered=owed, question=head.get("question", "").strip(" .?") + "?" if head.get("question") else "")
+    return panels, h, {"writer": w.kind, "beats": [b["event"] for b in head.get("beats", {}).values()], "parts": list(head.get("beats", {})), **w.usage}

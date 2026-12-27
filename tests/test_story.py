@@ -4,7 +4,7 @@ from swarm import ROOT
 from swarm.blackboard import Blackboard
 from swarm.lore import Lore
 from swarm.schemas import Fact, StoryStateHandoff
-from swarm.storyboard import Writer, beats_schema, extract, finish_panel, gbnf, people, shown, stage, tell, write_segment
+from swarm.storyboard import Writer, beats_schema, extract, finish_panel, gbnf, people, shown, stage, structure, tell, write_segment
 
 QUIET = {"facts": [], "answered": [], "question": ""}
 
@@ -33,6 +33,12 @@ BIBLE = dict(title="Leaf", today="yes", world="A tired office", genre="comedy", 
 
 def who(others=(), **names):
     return dict(names={n: {"is": k, "who": n, "gender": g} for n, (k, g) in names.items()}, others=[dict(who=w, gender=g, name=n) for w, g, n in others])
+
+
+def plan(places, segment=1):
+    parts = structure(12 if len(places) == 4 else 6, segment, segment > 1)
+    say = ["Asha hides the green plant quickly.", "Ravi drops a brass key loudly.", "Bose shouts about missing money.", "Someone burns every old letter."]
+    return dict(answer="The boss lost his garden.", beats={x: dict(event=e, place=p, stage="alley", mood="night") for x, e, p in zip(parts, say, places)}, question="Who has it", summary="Asha hides it.")
 
 
 WHO = who([("A clerk", "she", "")])
@@ -94,7 +100,7 @@ def test_what_a_clip_may_change(lore):
     h = StoryStateHandoff(segment=1, summary="Asha argues with Ravi about the plant.")
     form = lambda: dict(status={"asha": "dead", "bose": "missing", "ravi": "dead"}, items={"x": "no longer"}, new=[dict(subject="ravi", predicate="knows", value="Asha took the plant"), dict(subject="ravi", predicate="injury", value="Shock"), dict(subject="ravi", predicate="has", value="The secret")], answered=[2, 9], question="")
     r = extract(Fake(form()), lore, 1, [], h, ["Asha hides the dead plant."])
-    assert [f["predicate"] for f in r["facts"]] == ["knows"] and r["answered"] == ["Why does the boss hate plants?"]
+    assert [f["predicate"] for f in r["facts"]] == ["knows"] and r["answered"] == []
     r = extract(Fake(form()), lore, 1, [], h, ["Asha dies. Ravi dies. Asha hands over the key."])  # the model may not kill the hero
     assert [(f["subject"], f["predicate"]) for f in r["facts"]][:2] == [("ravi", "status"), ("asha", "lost")]
     r = extract(Fake(form()), lore, 1, [], h, ["Rain."], "Asha loses the brass key. The shelf kills Ravi.")
@@ -113,15 +119,15 @@ def test_who_died(text, dead):
 def test_dead_people_stay_out_and_comedy_has_no_punch(lore):
     lore.add_fact(Fact(subject="ravi", predicate="status", object="dead", since=2))
     P = lambda a, l="": dict(actor=a, feels="calm", pose="stand", line=l)
-    head = dict(beats=[dict(event="Asha asks Ravi and Mr. Bose about the key.", place="The tea room", stage="bedroom", mood="day")], summary="Asha asks about the key.")
-    w = Fake(head, dict(panels=[P("asha", "Where is it?"), P("bose", "Not here."), P("asha", "Liar."), P("bose"), P("asha", "Give it."), P("bose", "No.")]))
+    head = plan(["The tea room", "The road", "The tea room"], 2)
+    w = Fake(head, *[dict(panels=[P("asha", f"Where is it {i}?"), P("bose", f"Not here {i}.")]) for i in range(3)])
     panels, _, _ = write_segment(w, lore.brief(2, "The key"), 6, 1)
     assert not any(c.id == "ravi" for p in panels for c in p.cast) and not any(p.framing == "clash" for p in panels)
 
 
 def test_empty_lists_are_allowed_by_the_grammar():
     g = gbnf({"type": "array", "items": {"enum": [1, 2]}, "minItems": 0, "maxItems": 2})
-    assert "root ::=" in g and ")? " in g and gbnf(beats_schema(1))
+    assert "root ::=" in g and ")? " in g and gbnf(beats_schema(["hook"]))
 
 
 def test_painter_is_told_who_was_invented_and_where():
@@ -143,7 +149,7 @@ def test_a_narrated_line_keeps_only_the_speech():
 def test_invented_people_do_not_share_a_face_mark(lore):
     marks = [x.look.split(" and ")[-1] for x in lore.characters().values()]
     assert marks[0] == "round glasses" and len(set(marks)) == 3
-    assert "\\U0010FFFF" in gbnf(beats_schema(1))  # English letters only
+    assert "\\U0010FFFF" in gbnf(beats_schema(["hook"]))  # English letters only
 
 
 def test_the_users_own_people_are_used(tmp_path):
@@ -177,13 +183,27 @@ def test_an_answer_that_copies_the_instructions_is_asked_again(monkeypatch):
 
 
 def test_a_clip_does_not_stay_in_one_set_or_all_red(lore):
-    B = lambda *places: dict(beats=[dict(event="Asha hides the plant.", place=p, stage="alley", mood="night") for p in places], summary="Asha hides it.")
-    P = dict(actor="asha", feels="angry", pose="stand", line="No.")
-    f = Fake(B("Noodle kitchen", "The kitchen"), B("Noodle kitchen", "Harbour road"), *[dict(panels=[{**P, "line": f"Line {i} {k}."} for i in range(6)]) for k in "ab"])
+    P = dict(actor="asha", feels="angry", pose="stand")
+    f = Fake(plan(["Noodle kitchen"] * 4), plan(["Noodle kitchen", "The kitchen", "Harbour road", "The kitchen"]), *[dict(panels=[{**P, "line": f"Line {i} {k}."} for i in range(3)]) for k in "abcd"])
     brief = lore.brief(1, "Asha hides the plant")
     brief["series"]["genre"] = "action"
-    panels, _, _ = write_segment(f, brief, 12, 1)
+    panels, h, st = write_segment(f, brief, 12, 1)
     assert {p.location for p in panels} == {"bedroom", "street"} and sum(p.mood == "menace" for p in panels) == 2
+    assert st["parts"][0] == "hook" and st["parts"][-1] == "cliff" and h.question == "Who has it?" and not h.answered
+    assert [p.index for p in panels if p.peak] == [st["parts"].index("reversal") * 3 + 2] and panels[-1].line
+
+
+def test_every_later_clip_pays_an_old_question_and_is_built_differently(lore):
+    for n in range(3, 31):
+        for k in range(1, 5):
+            parts = structure(n, k, k > 1)
+            assert parts[0] == "hook" and parts[-1] == "cliff" and len(parts) * 2 <= n + 1 and (n < 12 or k == 1 or "payoff" in parts)
+    assert len({tuple(structure(24, k, True)) for k in range(3)}) == 3
+    lore.save_handoff(StoryStateHandoff(segment=1, summary="Asha hid it."))
+    f = Fake(plan(["The road", "The kitchen", "The road", "The kitchen"], 2), *[dict(panels=[dict(actor="asha", feels="calm", pose="stand", line=f"Line {i} {k}.") for i in range(3)]) for k in "abcd"])
+    old = lore.open_threads()
+    _, h, st = write_segment(f, lore.brief(2, "Asha runs"), 12, 1)
+    assert h.answered == old[0] and "payoff" in st["parts"] and old[0] in f.asked[0]
 
 
 def test_people_and_places_follow_the_users_words():

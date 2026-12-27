@@ -60,6 +60,8 @@ class StoryStateHandoff(Strict):
     present: list[str] = []
     last_line: str = ""
     open_threads: list[str] = []
+    answered: str = ""  # the older question this clip closed
+    question: str = ""  # the new one it opened
 
 
 class CastMember(Strict):
@@ -81,6 +83,7 @@ class PanelBlueprint(Strict):
     speaker: str | None = None
     line: str = Field(default="", max_length=140)
     sfx: Sfx = "none"
+    peak: bool = False  # the reversal: a splash page in the book, the impact shot in the video
     seed: int = 1
 
     @model_validator(mode="after")
