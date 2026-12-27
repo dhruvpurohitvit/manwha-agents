@@ -520,7 +520,8 @@ main{flex:1;display:grid;place-items:center;padding:0 8px;overflow:hidden}
 #book:not(.one)>img.l{box-shadow:inset -20px 0 20px #0003}#fold{position:absolute;left:50%;top:0;bottom:0;width:7%;transform:translateX(-50%);background:linear-gradient(90deg,#0000,#0005 48%,#0005 52%,#0000);pointer-events:none}.one #fold,.edge #fold{display:none}
 .leaf{position:absolute;top:0;left:50%;width:50%;height:100%;transform-origin:left;transform-style:preserve-3d;pointer-events:none}.one .leaf{left:0;width:100%}#book .leaf img{left:0;width:100%;backface-visibility:hidden}.leaf img+img{transform:rotateY(180deg)}
 footer{justify-content:center}#where{min-width:9.5em;text-align:center;font-variant-numeric:tabular-nums}
-@media(max-width:640px){header{flex-wrap:wrap;gap:8px}h1{flex-basis:100%;font-size:19px}select{flex:1;max-width:none;min-width:0}#book.one{--h:min(calc(100dvh - 176px),calc((100vw - 16px)*1.5))}}
+body.long #watch{display:none}
+@media(max-width:640px){header{flex-wrap:wrap;gap:8px}h1{flex:1 1 40%;font-size:19px}select{flex:1 1 40%;max-width:none;min-width:0}.mode,.mode button{flex:1}.long h1{display:none}.long .mode{flex:none}#book.one{--h:min(calc(100dvh - 176px),calc((100vw - 16px)*1.5))}}
 </style></head><body><header><h1></h1><select aria-label="Chapter"></select><div class="mode" role="group" aria-label="How to read"><button id="paged" aria-pressed="true">Pages</button><button id="flow" aria-pressed="false">Scroll</button></div><button id="watch" aria-pressed="false">Watch</button></header>
 <section id="stage" hidden><video controls playsinline preload="metadata"></video></section>
 <main><div id="book"><img class="l" alt=""><img class="r" alt=""><div id="fold"></div></div></main><div id="long" hidden></div>
@@ -543,7 +544,7 @@ if(!one())put(book.querySelector(fwd?':scope>.l':':scope>.r'),fwd?old[0]:old[1])
 book.append(e);const t=[{transform:'rotateY(0)'},{transform:`rotateY(${one()?-100:-180}deg)`}];leaf=e.animate(fwd?t:t.reverse(),{duration:520,easing:'cubic-bezier(.45,.05,.3,1)'});leaf.onfinish=()=>{e.remove();leaf=null;show()}}
 const next=()=>go(one()?at+1:pair(at)[1]+1),back=()=>go(one()?at-1:pair(at)[0]-1);
 $('#next').onclick=next;$('#back').onclick=back;list.onchange=()=>{const i=+list.value;if(flow)return jump(i);go(B.chapters[i].page);if(!stage.hidden){v.pause();film(1)}};
-const watch=(on,i=chapter())=>{if(flow)strip.children[i].querySelector('h2').after(stage);else $('main').before(stage);stage.hidden=!on;if(on){if(flow)here=i;film(1);stage.scrollIntoView({block:'center'})}else v.pause();
+const watch=(on,i=chapter())=>{if(flow)strip.children[i].querySelector('h2').after(stage);else $('main').before(stage);stage.hidden=!on;if(on){if(flow)jump(i);film(1);if(!flow)scrollTo(0,0)}else v.pause();
 $('#watch').setAttribute('aria-pressed',on);[...strip.children].forEach((s,k)=>s.querySelector('button').setAttribute('aria-pressed',on&&flow&&k===i))};
 B.chapters.forEach((c,i)=>{const s=document.createElement('section'),h=document.createElement('h2'),t=document.createElement('span'),b=document.createElement('button');t.textContent=c.name;b.textContent='Watch';b.setAttribute('aria-label','Watch '+c.name);b.setAttribute('aria-pressed',false);b.onclick=()=>watch(b.getAttribute('aria-pressed')!=='true',i);h.append(t,b);s.append(h);
 for(const p of c.strip){const m=new Image(p.w,p.h);m.loading='lazy';m.alt=p.alt;m.src=p.src;s.append(m)}strip.append(s)});
@@ -557,6 +558,6 @@ addEventListener('keydown',e=>{if(flow||e.target.closest('select,video')||e.ctrl
 let x0=null,y0,slid=0;book.addEventListener('touchstart',e=>{x0=e.touches.length===1?e.touches[0].clientX:null;y0=e.touches[0].clientY},{passive:true});
 book.addEventListener('touchend',e=>{if(x0===null)return;const t=e.changedTouches[0],d=t.clientX-x0;x0=null;if(Math.abs(d)>40&&Math.abs(d)>1.5*Math.abs(t.clientY-y0)){slid=Date.now();d<0?next():back()}});
 book.onclick=e=>{if(Date.now()-slid<500)return;const r=book.getBoundingClientRect();e.clientX>r.left+r.width/2?next():back()};
-narrow.addEventListener('change',()=>{if(leaf)leaf.finish();show()});const h=location.hash.slice(1),to=/^s\d+$/.test(h)?Math.min(B.chapters.length,+h.slice(1)||1)-1:-1;at=to>=0?B.chapters[to].page:Math.max(0,Math.min(N-1,(parseInt(h)||1)-1));show();if(to>=0||!h&&narrow.matches)lay(true,1);
+narrow.addEventListener('change',()=>{if(leaf)leaf.finish();show()});history.scrollRestoration='manual';const h=location.hash.slice(1),to=/^s\d+$/.test(h)?Math.min(B.chapters.length,+h.slice(1)||1)-1:-1;at=to>=0?B.chapters[to].page:Math.max(0,Math.min(N-1,(parseInt(h)||1)-1));show();if(to>=0||!h&&narrow.matches)lay(true,1);
 </script></body></html>
 """
