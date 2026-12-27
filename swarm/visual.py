@@ -198,7 +198,7 @@ class Artist:
         for again in range(2):
             im = PAINTER.paint(self.words(p, sheets, world), round(w * k / 16) * 16, round(h * k / 16) * 16, p.seed + 7919 * again, cards)
             boxes, like = self.eyes.match(im, cards)
-            wrong = max(0, need - sum(b is not None for b in boxes)) + sum(x < SAME for x in like if x is not None) * bool(need)
+            wrong = 2 * max(0, need - sum(b is not None for b in boxes)) + sum(x < SAME for x in like if x is not None) * bool(need)
             if best is None or wrong < best[0]:
                 best = (wrong, im, boxes, like)
             if not wrong:

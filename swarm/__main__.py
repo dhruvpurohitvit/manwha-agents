@@ -94,9 +94,7 @@ def make(a) -> int:
     if a.cmd == "resume":
         s.b.revive()
     else:
-        last = s.b.con.execute("SELECT COALESCE(MAX(segment),0) FROM tasks").fetchone()[0]
-        for i in range(a.clips):
-            s.request(last + 1 + i, a.story, a.panels, a.seed)
+        s.plan(a.mode, a.story, a.seed, a.parts)
     t = time.time()
     ok = s.run()
     for x in s.b.dead():
@@ -121,9 +119,9 @@ def main() -> int:
     for n, h in (("make", "write, draw, voice and join new clips; run it again to continue the story"), ("resume", "carry on after a stop or a failure")):
         x = sub.add_parser(n, help=h)
         if n == "make":
-            x.add_argument("story")
-        x.add_argument("--clips", type=int, default=1)
-        x.add_argument("--panels", type=int, default=24)
+            x.add_argument("story", nargs="?", default="", help="one sentence; leave it out to carry on from the last moment")
+            x.add_argument("--mode", choices=("page", "clip", "chapter", "arc"), default="clip", help="one page, a one-minute clip, a full chapter, or a 30-minute arc")
+            x.add_argument("--parts", type=int, default=0, help="how many parts to make, instead of the usual number for the mode")
         x.add_argument("--project", default="projects/default")
         x.add_argument("--bible", help="your own cast file, or: default. Without it Bear invents a cast from your sentence")
         x.add_argument("--size", help="for example 720x1280 for vertical")
@@ -132,6 +130,7 @@ def main() -> int:
     x = sub.add_parser("book", help="turn a series into a print PDF, an e-book and a reader that plays its videos")
     x.add_argument("--project", default="projects/default")
     x.add_argument("--bleed", action="store_true", help="add 0.125 inch around the PDF pages for a printer to cut off")
+    sub.add_parser("mcp", help="let an AI assistant drive Bear (Model Context Protocol)")
     x = sub.add_parser("ideas", help="story ideas from what is new in the world (goes online)")
     x.add_argument("topic", nargs="?", default="", help="for example: deep sea, chess, old trains")
     x = sub.add_parser("clone", help="save a voice you have permission to use")
@@ -157,6 +156,9 @@ def main() -> int:
             threading.Timer(1.5, webbrowser.open, (url,)).start()
         print("Bear is at", url, "(Ctrl+C to stop)")
         uvicorn.run(build(), host="127.0.0.1", port=a.port, log_level="warning")
+    elif a.cmd == "mcp":
+        from .mcp_server import server
+        server.run()
     elif a.cmd == "ideas":
         from .scout import ideas
         from .storyboard import Writer
