@@ -30,7 +30,7 @@ BUILDS = ["slim", "lean", "average", "athletic", "muscular", "stocky", "heavy", 
 HAIRS = ["jet-black", "dark brown", "chestnut brown", "copper red", "ash-blond", "golden blond", "silver-grey", "snow-white", "dark navy-blue", "wine-red"]
 CUTS = ["short", "cropped", "messy short", "slicked-back", "chin-length", "shoulder-length", "long straight", "long wavy", "curly", "braided", "tied-back", "side-parted"]
 COLOURS = ["black", "charcoal", "slate grey", "white", "cream", "beige", "mustard yellow", "burnt orange", "brick red", "wine red", "rose pink", "violet", "navy blue", "sky blue", "teal", "olive green", "forest green", "chocolate brown", "silver", "gold"]
-BEINGS = r"\b(robot|android|drone|cyborg|cat|kitten|dog|puppy|wolf|fox|owl|crow|raven|bird|goose|duck|horse|rabbit|mouse|rat|bear|tiger|lion|monkey|snake|dragon|fish|frog|ghost|demon|vampire|mermaid|alien|monster|goblin|elf|fairy|golem)\b"
+BEINGS = r"\b(robot|android|drone|cyborg|cat|kitten|dog|puppy|wolf|fox|owl|crow|raven|bird|goose|duck|horse|rabbit|mouse|rat|bear|tiger|lion|monkey|snake|dragon|fish|frog|ghost|demon|vampire|mermaid|alien|monster|goblin|elf|fairy|golem|angel|devil)\b"
 
 
 ONE_PIECE = r"\b(dress|gown|robes?|overalls|jumpsuit|coveralls|kimono|hanbok|sari|cassock|tunic dress)\b"  # nobody wears trousers over it
@@ -46,9 +46,9 @@ def describe(c: dict) -> dict:
     young, being = c["age"] < 18, re.search(BEINGS, c["job"], re.I)
     who = {"he": "boy" if young else "man", "she": "girl" if young else "woman"}[c["gender"]]
     human = f"{'an' if str(c['age'])[0] == '8' or c['age'] in (11, 18) else 'a'} {c['age']}-year-old {who}, {c['build']} build, {c['origin']}, {c['cut']} {c['hair']} hair"
-    if being and being[1].lower() not in ("ghost", "demon", "vampire", "mermaid", "alien", "elf", "fairy", "monster", "goblin"):
+    if being and being[1].lower() not in ("ghost", "demon", "vampire", "mermaid", "alien", "elf", "fairy", "monster", "goblin", "angel", "devil"):
         return dict(look=f"a {being[1].lower()} that is not human, {c['hair']}", body=f"{c['build']} build", face=whole(c["face"], 80), outfit=f"no clothes, only a {c['top_colour']} scarf")
-    return dict(look=human + (f", a {being[1].lower()}" if being else ""), body=f"{c['build']} build", face=whole(c["face"], 80),
+    return dict(look=human + (f", {'an' if being[1][0].lower() in 'aeiou' else 'a'} {being[1].lower()}" if being else ""), body=f"{c['build']} build", face=whole(c["face"], 80),
                 outfit=", ".join([f"{c[k + '_colour']} {plain(c[k])}" for k in ("top", "legs", "shoes") if k != "legs" or not re.search(ONE_PIECE, c["top"])] + [whole(c["badge"], 40)] * bool(c["badge"])))
 
 

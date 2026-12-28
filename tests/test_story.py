@@ -472,3 +472,83 @@ def test_names_with_a_hyphen_and_genre_words():
 def test_a_pronoun_after_the_second_name_is_not_about_the_first():
     f = who([], **{"Ji-ho": ("character", "he"), "Sora": ("character", "she")})
     assert [(p["name"], p["gender"]) for p in people(Fake(f), "Ji-ho, 24, a tuner. Sora is rich. She does not know that he wrote her song.")] == [("Ji-ho", "he"), ("Sora", "she")]
+
+
+IDEA = "a story of a middle aged woman who is anxious and does not know what to do. one day she meets an angel, a devil and a talking monkey. it makes her more courageous, fearless and with a new purpose in life."
+
+
+def test_a_whole_idea_is_told_not_pasted_into_one_picture(tmp_path):
+    from swarm.storyboard import is_pitch
+    assert is_pitch(IDEA) and not is_pitch("A night bus driver notices the same passenger gets on at every stop.") and not is_pitch("Kai breaks in.")
+    l = Lore(Blackboard(tmp_path / "b.db"))
+    cast = [person("Dora", "she", "protagonist", job="a middle aged woman"), person("Rafe", "he", "ally", "red", "an angel"), person("Luc", "he", "antagonist", "grey", "a devil"), person("Bongo", "he", "ally", "teal", "a talking monkey") | {"build": "stocky"}]
+    l.ensure_bible(Fake(who([("a middle aged woman", "she", ""), ("an angel", "he", ""), ("a devil", "he", ""), ("a talking monkey", "he", "")]), {**BIBLE, "cast": cast}), IDEA)
+    parts = structure(22, 1, False)
+    say = ["Dora stares at a photo on her couch.", "Rafe opens the front door with a lantern.", "Luc offers Dora a black pill.", "Bongo pulls Dora towards the garden.", "Dora stands alone between two gates.", "Dora throws the black pill away.", "Dora walks into the bright street."]
+    head = dict(weak="At first Dora does not dare to open the blue letter.", story="Dora is lost. Rafe finds her.", beats={x: dict(event=e, place="Her room" if i < 4 else "Garden gates", mood="day") for i, (x, e) in enumerate(zip(parts, say))}, question="Who sent Rafe", summary="Dora is brave.")
+    rows = iter([(f"alpha{i} beta{i} gamma{i}.", f"moves thing{i} near{i}") for i in range(60)])
+
+    class Free(Fake):
+        def ask(self, user, schema, *a, **k):
+            if "panels" not in schema["properties"]:
+                return super().ask(user, schema, *a, **k)
+            self.asked.append(user)
+            pick = lambda x: x["properties"]["who"]["enum"]
+            return dict(panels=[dict(who=pick(x)[0], feels="calm", to=pick(x)[-1], line=t, does=d) for x, (t, d) in zip(schema["properties"]["panels"]["each"], rows)])
+    f = Free(head, head)
+    got, _, st = write_segment(f, l.brief(1, IDEA), 22, 1)
+    assert not any("courageous" in p.action or "angel" in p.action for p in got) and st["beats"] == say  # the wish is no picture
+    assert [c.id for c in got[0].cast] == ["dora"] and got[0].delivery == "narration" and got[0].line.startswith("Dora")
+    assert all(x in f.asked[0] for x in ("Here Rafe comes in", "Here Luc comes in", "Here Bongo comes in")) and "TRUTH" not in f.asked[0]
+    scene1 = next(x for x in f.asked if "Write these" in x)
+    assert "does not dare to open the blue letter" in scene1 and "Stop at the worst moment" not in "".join(f.asked) and "WHOLE STORY: Dora is lost." in scene1 and "The reader does not know yet:" in scene1 and "ALREADY SHOWN: Dora stares" in f.asked[-1]
+    assert got[-1].cast[0].id == "dora"  # she has the last picture
+    text = " ".join(p.line for p in got)
+    assert "Rafe, an angel." in text and "Luc, a devil." in text and "Bongo, a talking monkey." in text  # everybody is introduced
+    seen = [next(i for i, p in enumerate(got) if any(c.id == x for c in p.cast)) for x in ("dora", "rafe", "luc", "bongo")]
+    assert seen == sorted(seen) and len(set(seen)) == 4  # one after another
+
+
+def test_a_new_place_is_announced_in_a_long_part():
+    from swarm.storyboard import captions
+    b, talk = [dict(place=x) for x in ("Room", "Room", "Street")], [("close", "speaks"), ("medium", "speaks"), ("wide", "silent"), ("close", "speaks")]
+    kinds = lambda shots: [x[0][1] for x in captions(b, shots)]
+    assert kinds([list(talk) for _ in b]) == ["speaks", "speaks", "tells"] and kinds([talk[:2] for _ in b]) == ["speaks"] * 3
+
+
+def test_only_people_of_the_event_are_in_its_picture():
+    from swarm.storyboard import around
+    b, plan = dict(cast=[]), dict(first=dict(a="Asha", r="Ravi", b="Bose"), hero="Asha")
+    assert around("Ravi drops a key.", b, plan) == ["Ravi", "Asha"] and around("Asha runs.", b, plan, ["Bose", "Ravi"]) == ["Asha", "Bose"]
+
+
+def test_a_bubble_never_narrates_its_own_speaker():
+    from swarm.storyboard import fault
+    bad = lambda line: "narrator" in fault(line, "Dora", "Ethan", "sits down", "Dora meets Ethan.", [])
+    assert bad("Dora looks at Ethan, unsure but curious.") and not bad("I'm Dora. Why did you follow me, Ethan?")
+
+
+def test_everybody_of_a_whole_idea_gets_an_own_beat():
+    from swarm.storyboard import plot
+    names = ["Rafe", "Luc", "Ethan", "Gregor", "Bongo"]
+    cast = ["dora: Dora, she, protagonist. a woman, shy. Wants rest"] + [f"{x.lower()}: {x}, he, {'antagonist' if x == 'Luc' else 'ally'}. {j}, calm. Wants work" for x, j in zip(names, ("an angel", "a devil", "a lawyer", "a doctor", "a talking monkey"))]
+    seen = []
+
+    class Look(Fake):
+        def ask(self, user, schema, *a, **k):
+            seen.append((user, schema))
+            raise RuntimeError
+    b = dict(cast=cast, segment=1, previous=None, threads=[], request="a story of a shy woman who meets an angel, a devil, a lawyer, a doctor and a talking monkey. it makes her more courageous", series=dict(title="T", genre="drama", logline="A change."), facts=[], memories=[], absent=[], world="", today=True)
+    try:
+        plot(Look(), b, 22, 1)
+    except RuntimeError:
+        pass
+    beats = seen[0][1]["properties"]["beats"]["properties"]
+    who_enters = [x["properties"]["event"]["starts"] for x in beats.values()][1:6]
+    assert who_enters == [["Rafe"], ["Ethan"], ["Gregor"], ["Bongo"], ["Luc"]]  # in the user's order, the troublemaker last
+
+
+def test_the_first_words_of_an_opening_are_a_question():
+    from swarm.storyboard import ASKS, shot_schema, tidy
+    lines = [x["properties"].get("line", {}).get("starts") for x in shot_schema([("wide", "silent"), ("close", "speaks"), ("medium", "speaks")], [["Asha", "Ravi"]] * 3, asks=True)["properties"]["panels"]["each"]]
+    assert lines == [None, ASKS["starts"], None] and tidy("Why do you get on at every stop", "Asha") == "Why do you get on at every stop?" and tidy("What a day.", "Asha") == "What a day."
